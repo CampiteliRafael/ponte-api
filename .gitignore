@@ -27,7 +27,6 @@ Thumbs.db
 .idea/
 
 # Test artifacts
-playwright-report/
 test-results/
 
 # Generated Prisma Client
