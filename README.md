@@ -176,7 +176,7 @@ Por segurança, o seeder só executa com `NODE_ENV=development`, host PostgreSQL
 
 As credenciais ficam somente no arquivo `.env`, que não deve ser versionado. Os valores de `.env.example` são placeholders e precisam ser substituídos.
 
-Para testar pagamentos, ainda será necessário preparar um contrato elegível e seus registros de pagamento por um fixture específico, respeitando os relacionamentos e estados existentes. Esse conjunto não faz parte deste seeder inicial.
+Para testar manualmente os endpoints de pagamento pelo Swagger, ainda será necessário preparar previamente um contrato elegível e seus registros de pagamento. Os testes automatizados de integração criam esse cenário temporário em `DATABASE_URL_TEST`, respeitando os relacionamentos e estados existentes; os dados são removidos ao final e não fazem parte do seeder de demonstração.
 
 ## Endpoints
 
@@ -226,7 +226,9 @@ npm run build
 npm run check
 ```
 
-Os testes de integração devem usar exclusivamente `DATABASE_URL_TEST`, apontando para `ponte_api_test`, nunca para o banco do app original ou para uma base com dados reais.
+Os testes de integração devem usar exclusivamente `DATABASE_URL_TEST`, apontando para um PostgreSQL local e isolado cujo nome termine em `_test` (por exemplo, `ponte_api_test`). O teste falha se a variável estiver ausente, apontar para host remoto ou identificar o mesmo banco de `DATABASE_URL`.
+
+`src/payments/payment.persistence.integration.spec.ts` prepara usuários, solicitação, proposta aceita, contrato e pagamentos temporários no banco de testes. O gateway é substituído por respostas simuladas determinísticas: a suíte valida persistência, aprovação, recusa, retentativa, ownership, prazos, tentativas concorrentes e falhas de integração sem fazer chamadas externas. Os registros criados pela suíte são removidos ao final de cada teste.
 
 ## Segurança
 
