@@ -16,6 +16,16 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { PaymentQueryService } from './payment-query.service.js';
 import { PaymentService } from './payment.service.js';
 
+const PAYMENT_STAGES = ['INITIAL', 'FINAL'] as const;
+const PAYMENT_STATUSES = [
+  'PENDING',
+  'PROCESSING',
+  'PAID',
+  'FAILED',
+  'CANCELLED',
+  'EXPIRED',
+] as const;
+
 @Controller()
 @UseGuards(JwtAuthGuard)
 export class PaymentController {
@@ -111,6 +121,8 @@ export class PaymentController {
     @Req() request: AuthenticatedRequest,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('stage') stage?: string,
+    @Query('status') status?: string,
   ) {
     const parsedPage = page === undefined ? 1 : Number(page);
     const parsedLimit = limit === undefined ? 20 : Number(limit);
@@ -125,10 +137,18 @@ export class PaymentController {
         'Pagination must use page >= 1 and limit between 1 and 100.',
       );
     }
+    if (stage !== undefined && !PAYMENT_STAGES.includes(stage as (typeof PAYMENT_STAGES)[number])) {
+      throw new BadRequestException('stage must be INITIAL or FINAL.');
+    }
+    if (status !== undefined && !PAYMENT_STATUSES.includes(status as (typeof PAYMENT_STATUSES)[number])) {
+      throw new BadRequestException('Invalid payment status filter.');
+    }
     return this.queries.listForClient(
       request.user!.id,
       parsedPage,
       parsedLimit,
+      stage as (typeof PAYMENT_STAGES)[number] | undefined,
+      status as (typeof PAYMENT_STATUSES)[number] | undefined,
     );
   }
 
