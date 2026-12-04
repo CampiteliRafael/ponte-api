@@ -1,3 +1,4 @@
+import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { config as loadEnv } from 'dotenv';
 import { dirname, resolve } from 'node:path';
@@ -10,8 +11,6 @@ import {
   PaymentGatewayService,
   type GatewayPaymentResponse,
 } from './payment-gateway.service.js';
-import 'reflect-metadata';
-
 const envPath = resolve(dirname(fileURLToPath(import.meta.url)), '../../.env');
 loadEnv({ path: envPath });
 
