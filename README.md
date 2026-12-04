@@ -23,7 +23,6 @@ Entidades de domínio como usuários, contratos, propostas e solicitações perm
 ## Tecnologias
 
 - Node.js 26.13.1 e npm 11+
-- npm Workspaces
 - TypeScript 6
 - NestJS 12
 - PostgreSQL 17
@@ -79,7 +78,7 @@ Não configure o `DATABASE_URL` para apontar ao banco do app original. Não reut
    npm install
    ```
 
-   O projeto utiliza npm Workspaces; execute os comandos a partir da raiz do repositório.
+   Execute os comandos a partir da raiz do repositório.
 
 2. Crie o arquivo de ambiente:
 
@@ -104,19 +103,19 @@ Não configure o `DATABASE_URL` para apontar ao banco do app original. Não reut
 5. Gere o Prisma Client e aplique as migrations existentes:
 
    ```bash
-   npm run prisma:generate --workspace=@ponte-servicos/api
-   npm run prisma:migrate:deploy --workspace=@ponte-servicos/api
+   npm run prisma:generate
+   npm run prisma:migrate:deploy
    ```
 
 6. Inicie a API:
 
    ```bash
-   npm run start:dev --workspace=@ponte-servicos/api
+   npm run start:dev
    ```
 
 Base URL local: `http://localhost:3001/api/v1`.
 
-Para criar uma migration durante desenvolvimento, utilize `npm run prisma:migrate:dev --workspace=@ponte-servicos/api` e revise o SQL gerado antes de aplicá-lo em outros ambientes.
+Para criar uma migration durante desenvolvimento, utilize `npm run prisma:migrate:dev` e revise o SQL gerado antes de aplicá-lo em outros ambientes.
 
 ## Docker Compose
 
@@ -224,16 +223,15 @@ ChatGPT foi utilizado como apoio à análise de requisitos, planejamento da adap
 ## Estrutura do repositório
 
 ```text
-apps/api/
-  prisma/       # Schema e histórico de migrations
-  src/
-    auth/       # Autenticação e emissão/validação JWT
-    payments/   # Pagamentos, gateway e consultas
-    docs/       # OpenAPI JSON e Swagger UI
-    health/     # Health checks
-    prisma/     # Cliente e conexão PostgreSQL
-    main.ts
-    app.module.ts
+prisma/       # Schema e histórico de migrations
+src/
+  auth/       # Autenticação e emissão/validação JWT
+  payments/   # Pagamentos, gateway e consultas
+  docs/       # OpenAPI JSON e Swagger UI
+  health/     # Health checks
+  prisma/     # Cliente e conexão PostgreSQL
+  main.ts
+  app.module.ts
 docs/
   14-standalone-payments-api.md
   adr/          # Decisão sobre o gateway Staging

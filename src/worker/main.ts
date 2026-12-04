@@ -20,7 +20,7 @@ import {
 } from './auth-retention.worker.js';
 
 config({
-  path: resolve(dirname(fileURLToPath(import.meta.url)), '../../../../.env'),
+  path: resolve(dirname(fileURLToPath(import.meta.url)), '../../.env'),
 });
 
 async function startRetentionWorker() {

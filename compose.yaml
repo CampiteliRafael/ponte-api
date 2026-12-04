@@ -22,10 +22,9 @@ services:
   migrate:
     build:
       context: .
-      dockerfile: apps/api/Dockerfile
+      dockerfile: Dockerfile
     image: ponte-api:local
-    command:
-      ['npm', 'run', 'prisma:migrate:deploy', '--workspace=@ponte-servicos/api']
+    command: ['npm', 'run', 'prisma:migrate:deploy']
     restart: 'no'
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-ponte_api}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}@postgres:5432/${POSTGRES_DB:-ponte_api}?schema=public
@@ -37,7 +36,7 @@ services:
     image: ponte-api:local
     build:
       context: .
-      dockerfile: apps/api/Dockerfile
+      dockerfile: Dockerfile
     restart: unless-stopped
     init: true
     environment:
@@ -58,13 +57,7 @@ services:
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      test:
-        [
-          'CMD',
-          'node',
-          '-e',
-          "fetch('http://127.0.0.1:3001/api/v1/health/database').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
-        ]
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3001/api/v1/health/database').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 10

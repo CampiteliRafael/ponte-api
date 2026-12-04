@@ -7,6 +7,7 @@ on:
       - 'feat/**'
       - 'fix/**'
       - 'chore/**'
+      - 'refactor/**'
   pull_request:
     branches:
       - main
@@ -47,50 +48,37 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4.2.2
-
       - name: Set up Node.js and npm
         uses: actions/setup-node@v4.4.0
         with:
           node-version: 26.13.1
-
       - name: Install dependencies
         run: npm install
-
       - name: Create isolated test database
         run: createdb -h localhost -p 5432 -U ponte_api_ci ponte_api_ci_test
         env:
           PGPASSWORD: ci
           PGUSER: ponte_api_ci
-
       - name: Generate Prisma Client
-        run: npm run prisma:generate --workspace=@ponte-servicos/api
-
+        run: npm run prisma:generate
       - name: Apply database migrations
-        run: npm run prisma:migrate:deploy --workspace=@ponte-servicos/api
-
+        run: npm run prisma:migrate:deploy
       - name: Apply migrations to isolated test database
-        run: npm run prisma:migrate:deploy --workspace=@ponte-servicos/api
+        run: npm run prisma:migrate:deploy
         env:
           DATABASE_URL: ${{ env.DATABASE_URL_TEST }}
-
       - name: Format
         run: npm run format
-
       - name: Check formatting
         run: npm run format:check
-
       - name: Lint
         run: npm run lint
-
       - name: Typecheck
         run: npm run typecheck
-
       - name: Unit and integration tests
         run: npm test
-
       - name: Build API
         run: npm run build
-
       - name: Validate Docker Compose
         env:
           POSTGRES_DB: ponte_api_ci
@@ -102,7 +90,6 @@ jobs:
           AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ci-v1
           AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
         run: docker compose config --quiet
-
       - name: Build API image
         env:
           POSTGRES_DB: ponte_api_ci
@@ -112,7 +99,6 @@ jobs:
           AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ci-v1
           AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
         run: docker compose build api
-
       - name: Smoke test standalone API container
         env:
           POSTGRES_DB: ponte_api_ci
@@ -126,9 +112,7 @@ jobs:
         run: |
           docker compose up -d --build
           for attempt in {1..45}; do
-            if curl --fail --silent http://127.0.0.1:3301/api/v1/health/database >/dev/null; then
-              break
-            fi
+            if curl --fail --silent http://127.0.0.1:3301/api/v1/health/database >/dev/null; then break; fi
             sleep 2
           done
           curl --fail --silent --show-error http://127.0.0.1:3301/api/v1/health/database

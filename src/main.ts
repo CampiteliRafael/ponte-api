@@ -9,20 +9,13 @@ import { JwtTokenService } from './auth/jwt-token.service.js';
 import { parseTrustedProxyCidrs } from './auth/client-ip.js';
 import { createClientIpMiddleware } from './auth/client-ip.middleware.js';
 
-const envPath = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  '../../../.env',
-);
+const envPath = resolve(dirname(fileURLToPath(import.meta.url)), '../.env');
 loadEnv({ path: envPath });
 
 async function bootstrap(): Promise<void> {
   new JwtTokenService().validateConfiguration();
-  const trustedProxyCidrs = parseTrustedProxyCidrs(
-    process.env.TRUSTED_PROXY_CIDRS,
-  );
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    bodyParser: false,
-  });
+  const trustedProxyCidrs = parseTrustedProxyCidrs(process.env.TRUSTED_PROXY_CIDRS);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
   app.useBodyParser('json', { limit: '1mb' });
   app.use(createClientIpMiddleware(trustedProxyCidrs));
   app.enableShutdownHooks();

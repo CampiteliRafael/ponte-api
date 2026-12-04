@@ -2,8 +2,6 @@
 **/.next/
 **/dist/
 **/coverage/
-pnpm-lock.yaml
 README.md
 docs/
-
-apps/api/src/generated/prisma/
+src/generated/prisma/
