@@ -13,7 +13,6 @@
     "prisma:generate": "prisma generate --config prisma7.config.ts",
     "prisma:migrate:dev": "prisma migrate dev --config prisma7.config.ts",
     "prisma:migrate:deploy": "prisma migrate deploy --config prisma7.config.ts",
-    "bootstrap:super-admin": "node dist/users/bootstrap-super-admin.js",
     "worker:retention": "node dist/worker/main.js"
   },
   "dependencies": {
