@@ -9,6 +9,11 @@ Este repositório contém a API REST de pagamentos para o desafio técnico de De
 - Autenticação: JWT Bearer independente de sessão de navegador.
 - Gateway: Juntos Se Faz Staging.
 - Documentação: OpenAPI JSON e Swagger UI.
+- Gerenciador de pacotes: npm Workspaces.
+
+## Isolamento de infraestrutura
+
+O banco local da API é independente do banco do app original. O Compose utiliza o banco e usuário `ponte_api`, a porta local `5434` e o volume nomeado `ponte_api_postgres_data`. O banco de testes deve ser `ponte_api_test`. Não apontar `DATABASE_URL` ou `DATABASE_URL_TEST` para o banco do `ponte-servicos` nem reutilizar seu volume.
 
 ## Composição HTTP
 
@@ -43,4 +48,4 @@ A adaptação não altera divisão de valores, cálculos em centavos, prazos, es
 
 ## Execução e validação
 
-Consulte o README para configuração de ambiente, migrations, Docker Compose, comandos de qualidade e testes.
+Consulte o README para configuração de ambiente, migrations, Docker Compose, comandos npm e testes.

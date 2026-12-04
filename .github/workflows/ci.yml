@@ -6,12 +6,13 @@ on:
       - main
       - 'feat/**'
       - 'fix/**'
+      - 'chore/**'
   pull_request:
     branches:
       - main
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -25,19 +26,19 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_DB: ponte_payments
-          POSTGRES_USER: ci
+          POSTGRES_DB: ponte_api_ci
+          POSTGRES_USER: ponte_api_ci
           POSTGRES_PASSWORD: ci
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U ci -d ponte_payments"
+          --health-cmd "pg_isready -U ponte_api_ci -d ponte_api_ci"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql://ci:ci@localhost:5432/ponte_payments?schema=public
-      DATABASE_URL_TEST: postgresql://ci:ci@localhost:5432/ponte_payments_test?schema=public
+      DATABASE_URL: postgresql://ponte_api_ci:ci@localhost:5432/ponte_api_ci?schema=public
+      DATABASE_URL_TEST: postgresql://ponte_api_ci:ci@localhost:5432/ponte_api_ci_test?schema=public
       JWT_SECRET: ci-only-jwt-secret-with-at-least-32-characters
       JWT_EXPIRES_IN_SECONDS: 900
       AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ci-v1
@@ -47,70 +48,53 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4.2.2
 
-      - name: Install pnpm
-        run: npm install --global pnpm@12.18.0
-
-      - name: Set up Node.js
+      - name: Set up Node.js and npm
         uses: actions/setup-node@v4.4.0
         with:
           node-version: 26.13.1
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Format feature branch
-        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
-        run: pnpm format
-
-      - name: Commit formatting changes
-        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
-        run: |
-          if [[ -n "$(git status --porcelain)" ]]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -A
-            git commit -m "style: format standalone payments API"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
+        run: npm install
 
       - name: Create isolated test database
-        run: createdb -h localhost -p 5432 -U ci ponte_payments_test
+        run: createdb -h localhost -p 5432 -U ponte_api_ci ponte_api_ci_test
         env:
           PGPASSWORD: ci
-          PGUSER: ci
+          PGUSER: ponte_api_ci
 
       - name: Generate Prisma Client
-        run: pnpm --filter @ponte-servicos/api prisma:generate
+        run: npm run prisma:generate --workspace=@ponte-servicos/api
 
       - name: Apply database migrations
-        run: pnpm --filter @ponte-servicos/api prisma:migrate:deploy
+        run: npm run prisma:migrate:deploy --workspace=@ponte-servicos/api
 
       - name: Apply migrations to isolated test database
-        run: pnpm --filter @ponte-servicos/api prisma:migrate:deploy
+        run: npm run prisma:migrate:deploy --workspace=@ponte-servicos/api
         env:
           DATABASE_URL: ${{ env.DATABASE_URL_TEST }}
 
+      - name: Format
+        run: npm run format
+
       - name: Check formatting
-        run: pnpm format:check
+        run: npm run format:check
 
       - name: Lint
-        run: pnpm lint
+        run: npm run lint
 
       - name: Typecheck
-        run: pnpm typecheck
+        run: npm run typecheck
 
       - name: Unit and integration tests
-        run: pnpm test
+        run: npm test
 
       - name: Build API
-        run: pnpm build
+        run: npm run build
 
       - name: Validate Docker Compose
         env:
-          POSTGRES_DB: ponte_payments
-          POSTGRES_USER: ci
+          POSTGRES_DB: ponte_api_ci
+          POSTGRES_USER: ponte_api_ci
           POSTGRES_PASSWORD: ci-local-only
           POSTGRES_PORT: 55432
           API_PORT: 3301
@@ -121,8 +105,8 @@ jobs:
 
       - name: Build API image
         env:
-          POSTGRES_DB: ponte_payments
-          POSTGRES_USER: ci
+          POSTGRES_DB: ponte_api_ci
+          POSTGRES_USER: ponte_api_ci
           POSTGRES_PASSWORD: ci-local-only
           JWT_SECRET: ci-only-jwt-secret-with-at-least-32-characters
           AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ci-v1
@@ -131,8 +115,8 @@ jobs:
 
       - name: Smoke test standalone API container
         env:
-          POSTGRES_DB: ponte_payments
-          POSTGRES_USER: ci
+          POSTGRES_DB: ponte_api_ci
+          POSTGRES_USER: ponte_api_ci
           POSTGRES_PASSWORD: ci-local-only
           POSTGRES_PORT: 55432
           API_PORT: 3301
