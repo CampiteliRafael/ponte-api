@@ -52,7 +52,7 @@ function assertSafeTestDatabase(
   const testDatabase = new URL(testUrl);
   const loopbackHosts = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
   const testDatabaseName = decodeURIComponent(
-    testDatabase.pathname.replace(/^\\//, ''),
+    testDatabase.pathname.slice(1)
   );
 
   if (!loopbackHosts.has(testDatabase.hostname)) {
