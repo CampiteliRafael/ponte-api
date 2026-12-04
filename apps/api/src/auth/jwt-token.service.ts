@@ -11,7 +11,9 @@ export interface JwtPayload {
 @Injectable()
 export class JwtTokenService {
   private readonly secret = process.env.JWT_SECRET ?? '';
-  private readonly expiresInSeconds = Number(process.env.JWT_EXPIRES_IN_SECONDS ?? 900);
+  private readonly expiresInSeconds = Number(
+    process.env.JWT_EXPIRES_IN_SECONDS ?? 900,
+  );
 
   validateConfiguration(): void {
     if (!this.secret || Buffer.byteLength(this.secret, 'utf8') < 32) {
@@ -22,7 +24,9 @@ export class JwtTokenService {
       this.expiresInSeconds < 60 ||
       this.expiresInSeconds > 86_400
     ) {
-      throw new TypeError('JWT_EXPIRES_IN_SECONDS must be between 60 and 86400.');
+      throw new TypeError(
+        'JWT_EXPIRES_IN_SECONDS must be between 60 and 86400.',
+      );
     }
   }
 

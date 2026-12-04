@@ -22,7 +22,8 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     image: ponte-payments-api:local
-    command: ['pnpm', '--filter', '@ponte-servicos/api', 'prisma:migrate:deploy']
+    command:
+      ['pnpm', '--filter', '@ponte-servicos/api', 'prisma:migrate:deploy']
     restart: 'no'
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-ponte_payments}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}@postgres:5432/${POSTGRES_DB:-ponte_payments}?schema=public
@@ -55,7 +56,13 @@ services:
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3001/api/v1/health/database').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/api/v1/health/database').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
       interval: 10s
       timeout: 5s
       retries: 10

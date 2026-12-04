@@ -25,11 +25,15 @@ describe('JwtTokenService', () => {
     const service = new JwtTokenService();
     const issued = service.issue({ id: 'user-123', role: 'CLIENT' });
 
-    expect(() => service.verify(`${issued.accessToken.slice(0, -1)}x`)).toThrow(UnauthorizedException);
+    expect(() => service.verify(`${issued.accessToken.slice(0, -1)}x`)).toThrow(
+      UnauthorizedException,
+    );
   });
 
   it('rejects secrets shorter than 32 bytes', () => {
     vi.stubEnv('JWT_SECRET', 'too-short');
-    expect(() => new JwtTokenService().validateConfiguration()).toThrow('JWT_SECRET must contain at least 32 bytes.');
+    expect(() => new JwtTokenService().validateConfiguration()).toThrow(
+      'JWT_SECRET must contain at least 32 bytes.',
+    );
   });
 });
