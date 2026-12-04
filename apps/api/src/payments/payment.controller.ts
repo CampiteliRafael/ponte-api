@@ -137,10 +137,16 @@ export class PaymentController {
         'Pagination must use page >= 1 and limit between 1 and 100.',
       );
     }
-    if (stage !== undefined && !PAYMENT_STAGES.includes(stage as (typeof PAYMENT_STAGES)[number])) {
+    if (
+      stage !== undefined &&
+      !PAYMENT_STAGES.includes(stage as (typeof PAYMENT_STAGES)[number])
+    ) {
       throw new BadRequestException('stage must be INITIAL or FINAL.');
     }
-    if (status !== undefined && !PAYMENT_STATUSES.includes(status as (typeof PAYMENT_STATUSES)[number])) {
+    if (
+      status !== undefined &&
+      !PAYMENT_STATUSES.includes(status as (typeof PAYMENT_STATUSES)[number])
+    ) {
       throw new BadRequestException('Invalid payment status filter.');
     }
     return this.queries.listForClient(
