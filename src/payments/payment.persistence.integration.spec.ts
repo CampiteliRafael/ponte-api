@@ -358,4 +358,259 @@ describe('payment persistence integration', () => {
     expect(persisted[0]?.attempts).toHaveLength(2);
     expect(persisted[1]?.attempts).toHaveLength(0);
   });
+
+  it('creates and persists a payment attempt through PaymentService', async () => {
+    if (!prisma || !paymentService || !clientId || !contractId) {
+      throw new Error('Payment integration setup did not run.');
+    }
+    const payment = await createInitialPayment();
+
+    const result = await paymentService.createAttempt(
+      clientId,
+      contractId,
+      'INITIAL',
+      'PIX',
+      fixedNow,
+    );
+
+    expect(result).toMatchObject({
+      id: expect.any(String),
+      attemptNumber: 1,
+      method: 'PIX',
+      status: 'PENDING',
+      environment: 'staging',
+      simulated: true,
+    });
+    expect(gateway.createPayment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amountCents: 6_275,
+        method: 'pix',
+      }),
+    );
+
+    const persistedAttempt = await prisma.paymentAttempt.findUniqueOrThrow({
+      where: { id: result.id },
+    });
+    expect(persistedAttempt).toMatchObject({
+      paymentId: payment.id,
+      attemptNumber: 1,
+      method: 'PIX',
+      status: 'PENDING',
+      gatewayPaymentId: 'payments-pending',
+      environment: 'staging',
+      simulated: true,
+    });
+  });
+
+  it('persists a Staging approval and advances the initial contract', async () => {
+    if (!prisma || !paymentService || !clientId || !contractId) {
+      throw new Error('Payment integration setup did not run.');
+    }
+    const payment = await createInitialPayment();
+    const attempt = await paymentService.createAttempt(
+      clientId,
+      contractId,
+      'INITIAL',
+      'PIX',
+      fixedNow,
+    );
+
+    const result = await paymentService.simulateAction(
+      clientId,
+      payment.id,
+      attempt.id,
+      'approve',
+      fixedNow,
+    );
+
+    expect(result.status).toBe('PAID');
+    await expect(
+      prisma.payment.findUniqueOrThrow({ where: { id: payment.id } }),
+    ).resolves.toMatchObject({ status: 'PAID', paidAt: fixedNow });
+    await expect(
+      prisma.contract.findUniqueOrThrow({ where: { id: contractId } }),
+    ).resolves.toMatchObject({ status: 'IN_PROGRESS' });
+    await expect(
+      prisma.notification.count({
+        where: {
+          userId: { in: [clientId, providerId!] },
+          type: 'PAYMENT_CONFIRMED',
+          resourceId: contractId,
+        },
+      }),
+    ).resolves.toBe(2);
+    expect(gateway.performAction).toHaveBeenCalledWith(
+      'payments-pending',
+      'approve',
+    );
+  });
+
+  it('records a declined attempt and permits a sequential retry', async () => {
+    if (!prisma || !paymentService || !clientId || !contractId) {
+      throw new Error('Payment integration setup did not run.');
+    }
+    const payment = await createInitialPayment();
+    gateway.createPayment.mockResolvedValueOnce(
+      gatewayResponse('payments-declined', 'declined'),
+    );
+
+    const declined = await paymentService.createAttempt(
+      clientId,
+      contractId,
+      'INITIAL',
+      'CARD',
+      fixedNow,
+    );
+    expect(declined).toMatchObject({
+      attemptNumber: 1,
+      method: 'CARD',
+      status: 'FAILED',
+    });
+    await expect(
+      prisma.payment.findUniqueOrThrow({ where: { id: payment.id } }),
+    ).resolves.toMatchObject({ status: 'FAILED' });
+
+    const retry = await paymentService.createAttempt(
+      clientId,
+      contractId,
+      'INITIAL',
+      'PIX',
+      fixedNow,
+    );
+    expect(retry).toMatchObject({
+      attemptNumber: 2,
+      method: 'PIX',
+      status: 'PENDING',
+    });
+  });
+
+  it('rejects provider and non-owning client attempts before calling the gateway', async () => {
+    if (!paymentService || !providerId || !otherClientId || !contractId) {
+      throw new Error('Payment integration setup did not run.');
+    }
+    await createInitialPayment();
+
+    await expect(
+      paymentService.createAttempt(
+        providerId,
+        contractId,
+        'INITIAL',
+        'PIX',
+        fixedNow,
+      ),
+    ).rejects.toThrow('Only active clients can manage payments.');
+
+    await expect(
+      paymentService.createAttempt(
+        otherClientId,
+        contractId,
+        'INITIAL',
+        'PIX',
+        fixedNow,
+      ),
+    ).rejects.toThrow('Payment not found.');
+
+    expect(gateway.createPayment).not.toHaveBeenCalled();
+  });
+
+  it('rejects an expired initial payment deadline and an incompatible contract state', async () => {
+    if (!prisma || !paymentService || !clientId || !contractId) {
+      throw new Error('Payment integration setup did not run.');
+    }
+    const payment = await createInitialPayment(
+      new Date(fixedNow.getTime() - 1),
+    );
+
+    await expect(
+      paymentService.createAttempt(
+        clientId,
+        contractId,
+        'INITIAL',
+        'PIX',
+        fixedNow,
+      ),
+    ).rejects.toThrow('The initial payment deadline has passed.');
+
+    await prisma.payment.update({
+      where: { id: payment.id },
+      data: { dueAt: new Date(fixedNow.getTime() + 86_400_000) },
+    });
+    await prisma.contract.update({
+      where: { id: contractId },
+      data: { status: 'IN_PROGRESS' },
+    });
+
+    await expect(
+      paymentService.createAttempt(
+        clientId,
+        contractId,
+        'INITIAL',
+        'PIX',
+        fixedNow,
+      ),
+    ).rejects.toThrow(
+      'This payment stage is not available for the contract state.',
+    );
+    expect(gateway.createPayment).not.toHaveBeenCalled();
+  });
+
+  it('prevents a second active attempt for the same payment stage', async () => {
+    if (!paymentService || !clientId || !contractId) {
+      throw new Error('Payment integration setup did not run.');
+    }
+    await createInitialPayment();
+
+    const first = await paymentService.createAttempt(
+      clientId,
+      contractId,
+      'INITIAL',
+      'PIX',
+      fixedNow,
+    );
+    expect(first.attemptNumber).toBe(1);
+
+    await expect(
+      paymentService.createAttempt(
+        clientId,
+        contractId,
+        'INITIAL',
+        'CARD',
+        fixedNow,
+      ),
+    ).rejects.toThrow('Finish the active payment attempt before retrying.');
+    expect(gateway.createPayment).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks the attempt and payment as failed when the gateway is unavailable', async () => {
+    if (!prisma || !paymentService || !clientId || !contractId) {
+      throw new Error('Payment integration setup did not run.');
+    }
+    const payment = await createInitialPayment();
+    gateway.createPayment.mockRejectedValueOnce(
+      new Error('Simulated gateway outage'),
+    );
+
+    await expect(
+      paymentService.createAttempt(
+        clientId,
+        contractId,
+        'INITIAL',
+        'PIX',
+        fixedNow,
+      ),
+    ).rejects.toThrow('Simulated gateway outage');
+
+    await expect(
+      prisma.payment.findUniqueOrThrow({ where: { id: payment.id } }),
+    ).resolves.toMatchObject({ status: 'FAILED' });
+    await expect(
+      prisma.paymentAttempt.findFirstOrThrow({
+        where: { paymentId: payment.id },
+      }),
+    ).resolves.toMatchObject({
+      status: 'FAILED',
+      gatewayStatus: 'gateway_error',
+    });
+  });
+
 });
