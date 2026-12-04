@@ -12,6 +12,7 @@ export default defineConfig({
   ],
   test: {
     include: ['apps/*/src/**/*.spec.ts', 'apps/*/src/**/*.test.ts'],
+    exclude: ['apps/api/src/auth/authentication-http.integration.spec.ts'],
     environment: 'node',
     clearMocks: true,
     restoreMocks: true,

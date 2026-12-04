@@ -1,69 +1,100 @@
 import {
+  BadRequestException,
   Body,
   Controller,
-  ForbiddenException,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
   Post,
+  Query,
   Req,
-  UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
-import type { IncomingMessage } from 'node:http';
-import { CSRF_COOKIE_NAME } from '../auth/auth-security.middleware.js';
-import { SessionService } from '../auth/session.service.js';
+import type { AuthenticatedRequest } from '../auth/jwt-auth.guard.js';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { PaymentQueryService } from './payment-query.service.js';
 import { PaymentService } from './payment.service.js';
 
-const SESSION_COOKIE_NAME = 'ponte_session';
-
-function readCookie(request: IncomingMessage, name: string): string | null {
-  const raw = request.headers.cookie;
-  if (!raw) return null;
-  const header = Array.isArray(raw) ? raw.join(';') : raw;
-  let value: string | null = null;
-  for (const part of header.split(';')) {
-    const separator = part.indexOf('=');
-    if (separator < 0 || part.slice(0, separator).trim() !== name) continue;
-    if (value !== null) return null;
-    value = part.slice(separator + 1).trim();
-  }
-  return value;
-}
+const PAYMENT_STAGES = ['INITIAL', 'FINAL'] as const;
+const PAYMENT_STATUSES = [
+  'PENDING',
+  'PROCESSING',
+  'PAID',
+  'FAILED',
+  'CANCELLED',
+  'EXPIRED',
+] as const;
 
 @Controller()
+@UseGuards(JwtAuthGuard)
 export class PaymentController {
   constructor(
-    private readonly sessions: SessionService,
     private readonly payments: PaymentService,
+    private readonly queries: PaymentQueryService,
   ) {}
+
+  @Post('payments')
+  @HttpCode(HttpStatus.CREATED)
+  createPayment(
+    @Body() body: Record<string, unknown>,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    if (
+      !body ||
+      typeof body.contractId !== 'string' ||
+      typeof body.stage !== 'string' ||
+      typeof body.method !== 'string' ||
+      Object.keys(body).some(
+        (key) => !['contractId', 'stage', 'method'].includes(key),
+      )
+    ) {
+      throw new BadRequestException(
+        'contractId, stage, and method are required; amount and status are server-controlled.',
+      );
+    }
+    return this.payments.createAttempt(
+      request.user!.id,
+      body.contractId,
+      body.stage,
+      body.method,
+    );
+  }
 
   @Post('contracts/:contractId/payments/:stage/attempts')
   @HttpCode(HttpStatus.CREATED)
-  async createAttempt(
+  createAttempt(
     @Param('contractId') contractId: string,
     @Param('stage') stage: string,
     @Body() body: Record<string, unknown>,
-    @Req() request: IncomingMessage,
+    @Req() request: AuthenticatedRequest,
   ) {
-    const session = await this.requireSession(request, true);
+    if (
+      !body ||
+      typeof body.method !== 'string' ||
+      Object.keys(body).some((key) => key !== 'method')
+    ) {
+      throw new BadRequestException(
+        'Only the payment method (PIX or CARD) is accepted.',
+      );
+    }
     return this.payments.createAttempt(
-      session.userId,
+      request.user!.id,
       contractId,
       stage,
-      body?.method,
+      body.method,
     );
   }
 
   @Post('payments/:paymentId/attempts/:attemptId/simulate-approval')
   @HttpCode(HttpStatus.OK)
-  async simulateApproval(
+  simulateApproval(
     @Param('paymentId') paymentId: string,
     @Param('attemptId') attemptId: string,
-    @Req() request: IncomingMessage,
+    @Req() request: AuthenticatedRequest,
   ) {
-    const session = await this.requireSession(request, true);
     return this.payments.simulateAction(
-      session.userId,
+      request.user!.id,
       paymentId,
       attemptId,
       'approve',
@@ -72,38 +103,66 @@ export class PaymentController {
 
   @Post('payments/:paymentId/attempts/:attemptId/simulate-decline')
   @HttpCode(HttpStatus.OK)
-  async simulateDecline(
+  simulateDecline(
     @Param('paymentId') paymentId: string,
     @Param('attemptId') attemptId: string,
-    @Req() request: IncomingMessage,
+    @Req() request: AuthenticatedRequest,
   ) {
-    const session = await this.requireSession(request, true);
     return this.payments.simulateAction(
-      session.userId,
+      request.user!.id,
       paymentId,
       attemptId,
       'decline',
     );
   }
 
-  private async requireSession(request: IncomingMessage, requireCsrf = false) {
-    const cookie = readCookie(request, SESSION_COOKIE_NAME);
-    if (!cookie) throw new UnauthorizedException('Authentication required.');
-    const session = await this.sessions.validateAndTouch(cookie);
-    if (!session) throw new UnauthorizedException('Authentication required.');
-    if (requireCsrf) {
-      const csrfCookie = readCookie(request, CSRF_COOKIE_NAME);
-      const header = request.headers['x-csrf-token'];
-      const csrfHeader = typeof header === 'string' ? header : undefined;
-      if (
-        !csrfCookie ||
-        !csrfHeader ||
-        csrfCookie !== csrfHeader ||
-        !(await this.sessions.verifyCsrfToken(session.id, csrfHeader))
-      ) {
-        throw new ForbiddenException('CSRF validation failed.');
-      }
+  @Get('payments')
+  list(
+    @Req() request: AuthenticatedRequest,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('stage') stage?: string,
+    @Query('status') status?: string,
+  ) {
+    const parsedPage = page === undefined ? 1 : Number(page);
+    const parsedLimit = limit === undefined ? 20 : Number(limit);
+    if (
+      !Number.isSafeInteger(parsedPage) ||
+      parsedPage < 1 ||
+      !Number.isSafeInteger(parsedLimit) ||
+      parsedLimit < 1 ||
+      parsedLimit > 100
+    ) {
+      throw new BadRequestException(
+        'Pagination must use page >= 1 and limit between 1 and 100.',
+      );
     }
-    return session;
+    if (
+      stage !== undefined &&
+      !PAYMENT_STAGES.includes(stage as (typeof PAYMENT_STAGES)[number])
+    ) {
+      throw new BadRequestException('stage must be INITIAL or FINAL.');
+    }
+    if (
+      status !== undefined &&
+      !PAYMENT_STATUSES.includes(status as (typeof PAYMENT_STATUSES)[number])
+    ) {
+      throw new BadRequestException('Invalid payment status filter.');
+    }
+    return this.queries.listForClient(
+      request.user!.id,
+      parsedPage,
+      parsedLimit,
+      stage as (typeof PAYMENT_STAGES)[number] | undefined,
+      status as (typeof PAYMENT_STATUSES)[number] | undefined,
+    );
+  }
+
+  @Get('payments/:paymentId')
+  getById(
+    @Req() request: AuthenticatedRequest,
+    @Param('paymentId') paymentId: string,
+  ) {
+    return this.queries.getForClient(request.user!.id, paymentId);
   }
 }

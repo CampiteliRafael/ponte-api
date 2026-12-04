@@ -3,133 +3,70 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-ponte_servicos}
-      POSTGRES_USER: ${POSTGRES_USER:-ponte_servicos}
+      POSTGRES_DB: ${POSTGRES_DB:-ponte_payments}
+      POSTGRES_USER: ${POSTGRES_USER:-ponte_payments}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
     ports:
       - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test:
-        - CMD-SHELL
-        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 10s
 
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?Defina REDIS_PASSWORD no arquivo .env}
-    command:
-      - redis-server
-      - --appendonly
-      - 'yes'
-      - --appendfsync
-      - everysec
-      - --maxmemory-policy
-      - noeviction
-      - --requirepass
-      - ${REDIS_PASSWORD:?Defina REDIS_PASSWORD no arquivo .env}
-    ports:
-      - '127.0.0.1:${REDIS_PORT:-6379}:6379'
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - redis-cli -a "$$REDIS_PASSWORD" ping | grep PONG
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 5s
-
   migrate:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    image: ponte-servicos-api:local
+    image: ponte-payments-api:local
     command:
       ['pnpm', '--filter', '@ponte-servicos/api', 'prisma:migrate:deploy']
     restart: 'no'
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-ponte_servicos}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}@postgres:5432/${POSTGRES_DB:-ponte_servicos}?schema=public
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ponte_payments}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}@postgres:5432/${POSTGRES_DB:-ponte_payments}?schema=public
     depends_on:
       postgres:
         condition: service_healthy
 
   api:
-    image: ponte-servicos-api:local
+    image: ponte-payments-api:local
     build:
       context: .
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
     init: true
     environment:
-      NODE_ENV: development
+      NODE_ENV: ${NODE_ENV:-production}
       PORT: 3001
-      DATABASE_URL: postgresql://${POSTGRES_USER:-ponte_servicos}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}@postgres:5432/${POSTGRES_DB:-ponte_servicos}?schema=public
-      API_INTERNAL_SHARED_SECRET: ${API_INTERNAL_SHARED_SECRET:?Defina API_INTERNAL_SHARED_SECRET no arquivo .env}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ponte_payments}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}@postgres:5432/${POSTGRES_DB:-ponte_payments}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no arquivo .env}
+      JWT_EXPIRES_IN_SECONDS: ${JWT_EXPIRES_IN_SECONDS:-900}
       JUNTOS_SE_FAZ_API_TOKEN: ${JUNTOS_SE_FAZ_API_TOKEN:-}
-      AUTH_ALLOWED_ORIGINS: ${AUTH_ALLOWED_ORIGINS:-http://localhost:3000}
       AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ${AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION:?Defina AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION no arquivo .env}
       AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64: ${AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64:?Defina AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64 no arquivo .env}
       AUTH_IDENTIFIER_HMAC_PREVIOUS_VERSION: ${AUTH_IDENTIFIER_HMAC_PREVIOUS_VERSION:-}
       AUTH_IDENTIFIER_HMAC_PREVIOUS_KEY_BASE64: ${AUTH_IDENTIFIER_HMAC_PREVIOUS_KEY_BASE64:-}
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
+    ports:
+      - '127.0.0.1:${API_PORT:-3001}:3001'
     depends_on:
       migrate:
         condition: service_completed_successfully
     healthcheck:
       test:
-        - CMD
-        - node
-        - -e
-        - "fetch('http://127.0.0.1:3001/api/v1', { headers: { 'X-Internal-Api-Key': process.env.API_INTERNAL_SHARED_SECRET } }).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/api/v1/health/database').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 20s
 
-  web:
-    build:
-      context: .
-      dockerfile: apps/web/Dockerfile
-    restart: unless-stopped
-    init: true
-    environment:
-      NODE_ENV: development
-      PORT: 3000
-      HOSTNAME: 0.0.0.0
-      API_INTERNAL_URL: http://api:3001
-      API_INTERNAL_SHARED_SECRET: ${API_INTERNAL_SHARED_SECRET:?Defina API_INTERNAL_SHARED_SECRET no arquivo .env}
-    ports:
-      - '127.0.0.1:${WEB_PORT:-3000}:3000'
-    depends_on:
-      api:
-        condition: service_healthy
-
-  worker:
-    image: ponte-servicos-api:local
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
-    command: ['pnpm', '--filter', '@ponte-servicos/api', 'worker:retention']
-    restart: unless-stopped
-    init: true
-    environment:
-      NODE_ENV: production
-      DATABASE_URL: postgresql://${POSTGRES_USER:-ponte_servicos}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}@postgres:5432/${POSTGRES_DB:-ponte_servicos}?schema=public
-      REDIS_URL: redis://:${REDIS_PASSWORD:?Defina REDIS_PASSWORD no arquivo .env}@redis:6379/0
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-      redis:
-        condition: service_healthy
-
 volumes:
   postgres_data:
-  redis_data:

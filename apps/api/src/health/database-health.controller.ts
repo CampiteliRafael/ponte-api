@@ -18,7 +18,7 @@ export class DatabaseHealthController {
     }
 
     return {
-      service: 'ponte-servicos-api',
+      service: 'ponte-payments-api',
       status: 'ok',
       database: 'ok',
     };

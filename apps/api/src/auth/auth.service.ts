@@ -14,11 +14,21 @@ import { AuthAttemptStateService } from './auth-attempt-state.service.js';
 import { AuthIdentifierService } from './auth-identifier.service.js';
 import { PasswordHasherService } from './password-hasher.service.js';
 import { ProgressiveLoginDelayService } from './progressive-login-delay.service.js';
-import { SessionService } from './session.service.js';
+import { SessionService, type CreatedSession } from './session.service.js';
 
 export interface LoginInput {
   email: string;
   password: string;
+}
+
+interface LoginUser {
+  id: string;
+  fullName: string;
+  email: string;
+  emailVerifiedAt: Date | null;
+  role: string;
+  status: string;
+  passwordChangeRequired: boolean;
 }
 
 export interface BlockReviewCredentialInput {
@@ -37,7 +47,23 @@ export class AuthService {
     private readonly loginDelay: ProgressiveLoginDelayService,
   ) {}
 
-  async login(input: LoginInput, clientIp: string, signal?: AbortSignal) {
+  async login(
+    input: LoginInput,
+    clientIp: string,
+    signal?: AbortSignal,
+  ): Promise<{ user: LoginUser; session: CreatedSession }>;
+  async login(
+    input: LoginInput,
+    clientIp: string,
+    signal: AbortSignal | undefined,
+    createSession: false,
+  ): Promise<{ user: LoginUser }>;
+  async login(
+    input: LoginInput,
+    clientIp: string,
+    signal: AbortSignal | undefined = undefined,
+    createSession = true,
+  ): Promise<{ user: LoginUser; session?: CreatedSession }> {
     if (signal?.aborted) {
       throw new ServiceUnavailableException(
         'Authentication is temporarily unavailable.',
@@ -123,7 +149,9 @@ export class AuthService {
         );
       }
 
-      const session = await this.sessions.create(user.id);
+      const session = createSession
+        ? await this.sessions.create(user.id)
+        : null;
       try {
         if (signal?.aborted) {
           throw new ServiceUnavailableException(
@@ -143,7 +171,8 @@ export class AuthService {
           );
         }
       } catch (error) {
-        await this.sessions.logout(session.sessionId).catch(() => false);
+        if (session)
+          await this.sessions.logout(session.sessionId).catch(() => false);
         throw error;
       }
 
@@ -157,7 +186,7 @@ export class AuthService {
           status: user.status,
           passwordChangeRequired: user.passwordChangeRequired,
         },
-        session,
+        ...(session ? { session } : {}),
       };
     } catch (error) {
       if (
