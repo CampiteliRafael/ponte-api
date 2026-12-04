@@ -149,7 +149,9 @@ export class AuthService {
         );
       }
 
-      const session = createSession ? await this.sessions.create(user.id) : null;
+      const session = createSession
+        ? await this.sessions.create(user.id)
+        : null;
       try {
         if (signal?.aborted) {
           throw new ServiceUnavailableException(
@@ -169,7 +171,8 @@ export class AuthService {
           );
         }
       } catch (error) {
-        if (session) await this.sessions.logout(session.sessionId).catch(() => false);
+        if (session)
+          await this.sessions.logout(session.sessionId).catch(() => false);
         throw error;
       }
 
