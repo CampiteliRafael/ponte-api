@@ -18,7 +18,7 @@ loadEnv({ path: envPath });
 const developmentDatabaseUrl = process.env.DATABASE_URL;
 const testDatabaseUrl = process.env.DATABASE_URL_TEST;
 const prefix = `payment-persistence-${randomUUID()}`;
-const fixedNow = new Date('2026-12-01T12:00:00.000Z');
+const fixedNow = new Date();
 
 function gatewayResponse(
   id: string,
@@ -67,8 +67,14 @@ function assertSafeTestDatabase(
     );
   }
 
+  const developmentIsLoopback = loopbackHosts.has(
+    developmentDatabase.hostname,
+  );
+  const sameHost =
+    developmentDatabase.hostname === testDatabase.hostname ||
+    (developmentIsLoopback && loopbackHosts.has(testDatabase.hostname));
   const sameDatabase =
-    developmentDatabase.hostname === testDatabase.hostname &&
+    sameHost &&
     (developmentDatabase.port || '5432') ===
       (testDatabase.port || '5432') &&
     developmentDatabase.pathname === testDatabase.pathname;
