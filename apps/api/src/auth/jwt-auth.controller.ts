@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -7,7 +8,6 @@ import {
   Post,
   Req,
   UseGuards,
-  UnauthorizedException,
 } from '@nestjs/common';
 import type { IncomingMessage } from 'node:http';
 import { AuthService } from './auth.service.js';
@@ -35,11 +35,13 @@ export class JwtAuthController {
       typeof body.password !== 'string' ||
       Object.keys(body).some((key) => !['email', 'password'].includes(key))
     ) {
-      throw new UnauthorizedException('Invalid email or password.');
+      throw new BadRequestException('Invalid email or password.');
     }
     const result = await this.auth.login(
       { email: body.email, password: body.password },
       request.clientIp ?? request.socket.remoteAddress ?? 'unknown',
+      undefined,
+      false,
     );
     return {
       ...this.tokens.issue({ id: result.user.id, role: result.user.role }),
