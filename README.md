@@ -1,63 +1,80 @@
 # Ponte Payments API
 
-API REST independente para criação e consulta de pagamentos, adaptada do projeto Ponte. A aplicação utiliza NestJS, TypeScript, PostgreSQL, Prisma ORM e integração com o Juntos Se Faz em ambiente Staging.
+API REST independente para criação e consulta de pagamentos, adaptada do projeto Ponte. Utiliza NestJS, TypeScript, PostgreSQL, Prisma ORM e integração com o Juntos Se Faz em ambiente Staging.
 
-> **Atenção:** o ambiente Staging é uma simulação. Ele não movimenta dinheiro real. Não utilize dados reais de cartão ou credenciais de produção.
+> **Atenção:** o ambiente Staging é uma simulação. Ele não movimenta dinheiro real. Não utilize dados reais de cartão nem credenciais de produção.
 
 ## Tecnologias
 
 - Node.js 26.13.1 e pnpm 12.18.0
 - NestJS 12 e TypeScript 6
 - PostgreSQL 17 e Prisma ORM 7
-- JWT Bearer para autenticação
+- JWT Bearer (HS256) para autenticação
 - Juntos Se Faz Gateway (Staging)
-- Vitest e Playwright (testes existentes do repositório)
+- Vitest e Playwright (testes mantidos do projeto-base)
 
 ## Arquitetura
 
-O NestJS é executado como API HTTP independente. Não há dependência de Next.js, BFF, cookies de sessão ou segredo compartilhado entre aplicações. As rotas protegidas recebem JWT no cabeçalho `Authorization: Bearer <token>`.
+O NestJS é executado como API HTTP independente. Não depende de Next.js, BFF, cookies de sessão ou segredo compartilhado entre aplicações. As rotas protegidas recebem JWT no cabeçalho `Authorization: Bearer <token>`.
 
-O domínio de pagamentos mantém referências a usuários, contratos, propostas e solicitações porque essas relações fazem parte das regras de autorização e do ciclo de vida financeiro herdado do Ponte. O escopo da API é pagamentos; as entidades relacionadas permanecem como dependências de persistência, não como módulos HTTP expostos.
+O escopo HTTP é pagamentos e autenticação. Usuários, contratos, propostas e solicitações permanecem no schema/migrations como dependências relacionais do fluxo financeiro e da autorização; seus módulos HTTP não são expostos nesta API.
 
 ## Requisitos
 
 - Node.js 26.13.1
 - pnpm 12.18.0
 - Docker e Docker Compose (ou PostgreSQL 17 instalado)
-- Token de acesso Juntos Se Faz Staging para testar operações no gateway
+- Token Juntos Se Faz Staging para testar operações no gateway
 
-## Configuração local
+## Executar com Docker Compose
 
-1. Instale as dependências:
-
-   ```bash
-   pnpm install
-   ```
-
-2. Copie o arquivo de ambiente:
+1. Copie o arquivo de ambiente:
 
    ```bash
    cp .env.example .env
    ```
 
-3. Gere um segredo JWT aleatório com pelo menos 32 bytes e configure `JWT_SECRET`. Configure também `DATABASE_URL` e o token Staging em `JUNTOS_SE_FAZ_API_TOKEN`.
+2. Defina uma senha local para o PostgreSQL e gere um segredo JWT aleatório com pelo menos 32 bytes. Por exemplo, em Node.js:
 
-4. Gere o Prisma Client e aplique as migrations:
+   ```bash
+   node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
+   ```
+
+   Configure os valores em `.env`. Para testar pagamentos, informe também o token Staging em `JUNTOS_SE_FAZ_API_TOKEN`.
+
+3. Suba o banco, aplique as migrations e inicie a API:
+
+   ```bash
+   docker compose up --build -d
+   docker compose ps
+   ```
+
+4. A API estará disponível em `http://localhost:3001/api/v1`. Consulte `docker compose logs -f api` para acompanhar a inicialização.
+
+5. Para encerrar sem apagar os dados:
+
+   ```bash
+   docker compose down
+   ```
+
+Para apagar também o volume local do banco (ação destrutiva):
+
+```bash
+docker compose down -v
+```
+
+## Executar sem Docker
+
+1. Instale as dependências: `pnpm install`.
+2. Copie `.env.example` para `.env` e configure `DATABASE_URL`, `JWT_SECRET`, as chaves HMAC de identificação e, para pagamentos, `JUNTOS_SE_FAZ_API_TOKEN`.
+3. Gere o cliente e aplique migrations:
 
    ```bash
    pnpm --filter @ponte-servicos/api prisma:generate
    pnpm --filter @ponte-servicos/api prisma:migrate:deploy
    ```
 
-5. Inicie a API:
-
-   ```bash
-   pnpm --filter @ponte-servicos/api start:dev
-   ```
-
-A API estará disponível em `http://localhost:3001/api/v1`.
-
-> O schema e as migrations foram preservados do Ponte para manter integridade referencial dos pagamentos. Para executar o fluxo completo, é necessário que exista um usuário CLIENT ativo e um pagamento associado a um contrato válido. A criação de solicitações, propostas e contratos não faz parte do escopo HTTP desta API.
+4. Inicie a API: `pnpm --filter @ponte-servicos/api start:dev`.
 
 ## Swagger / OpenAPI
 
@@ -68,7 +85,7 @@ A interface Swagger UI carrega a distribuição oficial via CDN. É necessária 
 
 ## Autenticação
 
-Faça login com uma conta CLIENT ativa já cadastrada:
+Faça login com uma conta CLIENT ativa já cadastrada no banco:
 
 ```bash
 curl -X POST http://localhost:3001/api/v1/auth/login \
@@ -83,21 +100,22 @@ curl http://localhost:3001/api/v1/payments \
   -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
 ```
 
-O JWT utiliza HS256, expiração configurável (padrão 15 minutos) e segredo de no mínimo 32 bytes. O guard consulta a conta no banco em cada requisição protegida para rejeitar contas desativadas e mudanças de papel.
+O JWT utiliza HS256, expiração configurável (padrão 15 minutos) e segredo de no mínimo 32 bytes. O guard valida assinatura, algoritmo, expiração, usuário ativo e papel no banco a cada requisição protegida. O login reutiliza as proteções de autenticação do projeto-base, incluindo hash Argon2id e controles progressivos contra tentativas inválidas.
 
 ## Endpoints
 
 | Método | Rota | Descrição |
 |---|---|---|
+| GET | `/api/v1/health/database` | Verifica disponibilidade do PostgreSQL |
 | POST | `/api/v1/auth/login` | Autentica e emite JWT |
 | GET | `/api/v1/auth/me` | Identidade autenticada |
-| GET | `/api/v1/payments?page=1&limit=20` | Histórico de pagamentos do cliente autenticado |
+| GET | `/api/v1/payments?page=1&limit=20` | Histórico paginado do cliente autenticado |
 | GET | `/api/v1/payments/:paymentId` | Detalhes e histórico de tentativas |
 | POST | `/api/v1/contracts/:contractId/payments/:stage/attempts` | Cria tentativa INITIAL ou FINAL |
 | POST | `/api/v1/payments/:paymentId/attempts/:attemptId/simulate-approval` | Simula aprovação no Staging |
 | POST | `/api/v1/payments/:paymentId/attempts/:attemptId/simulate-decline` | Simula recusa no Staging |
 
-As rotas de pagamentos exigem JWT e retornam somente pagamentos pertencentes ao cliente autenticado. A paginação aceita `page >= 1` e `limit` entre 1 e 100.
+As rotas de pagamentos exigem JWT e retornam somente pagamentos pertencentes ao cliente autenticado. A paginação aceita `page >= 1` e `limit` entre 1 e 100. A criação recebe somente `method` (`PIX` ou `CARD`); valor e estado financeiro são determinados pelo backend.
 
 ## Fluxo de pagamento
 
@@ -108,7 +126,7 @@ As rotas de pagamentos exigem JWT e retornam somente pagamentos pertencentes ao 
 5. A resposta validada do Staging é persistida.
 6. O cliente pode simular aprovação ou recusa e consultar o histórico.
 
-As regras de divisão em sinal/saldo, cálculos em centavos, estados e transições de contrato foram preservadas da implementação original. A API não aceita valor nem estado financeiro enviados pelo cliente.
+As regras de divisão em sinal/saldo, cálculos em centavos, estados e transições de contrato foram preservadas da implementação original. O cliente não pode enviar valor nem estado financeiro.
 
 ## Testes e validação
 
@@ -120,23 +138,22 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build
-pnpm exec playwright test e2e/payments.spec.ts
 ```
 
-Os testes existentes foram mantidos no repositório. **A validação local da branch adaptada ainda precisa ser executada** em ambiente com dependências instaladas e acesso ao GitHub; não se declara aprovação de build/testes nesta alteração.
+Foi adicionado teste unitário para emissão, validação e rejeição de JWT adulterado. Os testes existentes do domínio e do gateway foram mantidos. A validação local desta branch deve ser executada em ambiente com dependências e PostgreSQL disponíveis; não se declara aprovação de build/testes sem essa execução.
 
 ## Segurança e configuração
 
 - Nunca versionar `.env` ou tokens.
 - `JWT_SECRET` deve ser aleatório, privado e diferente por ambiente.
 - O token Juntos Se Faz permanece exclusivamente no backend.
-- O guard valida assinatura, algoritmo, expiração, usuário ativo e papel.
-- Consultas verificam propriedade do pagamento e não expõem dados de outros clientes.
+- O guard consulta o banco e rejeita contas inativas ou com papel divergente.
+- Consultas verificam a propriedade do pagamento e não expõem dados de outros clientes.
 - O Staging deve ser tratado como simulação.
 
 ## Uso de inteligência artificial
 
-ChatGPT foi utilizado como apoio à análise do repositório, planejamento da adaptação, implementação assistida de autenticação JWT, endpoints de consulta, documentação OpenAPI e README. As alterações devem ser revisadas e validadas pelo responsável. A validação local da adaptação permanece pendente e está explicitamente indicada acima.
+ChatGPT foi utilizado como apoio à análise do repositório, planejamento da adaptação, implementação assistida de autenticação JWT, endpoints de consulta, documentação OpenAPI e README. O código e as decisões devem ser revisados pelo responsável. A validação local da adaptação permanece pendente e está explicitamente indicada acima.
 
 ## Repositório
 

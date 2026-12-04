@@ -7,7 +7,6 @@ RUN apt-get update \
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /workspace
 
 RUN npm install --global pnpm@12.18.0

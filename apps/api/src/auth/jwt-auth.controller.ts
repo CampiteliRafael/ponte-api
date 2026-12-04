@@ -1,14 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  HttpStatus,
-  Post,
-  Req,
-  UseGuards,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, UseGuards, UnauthorizedException } from '@nestjs/common';
 import type { IncomingMessage } from 'node:http';
 import { AuthService } from './auth.service.js';
 import { JwtAuthGuard, type AuthenticatedRequest } from './jwt-auth.guard.js';
@@ -18,22 +8,13 @@ type ClientIpRequest = IncomingMessage & { clientIp?: string };
 
 @Controller('auth')
 export class JwtAuthController {
-  constructor(
-    private readonly auth: AuthService,
-    private readonly tokens: JwtTokenService,
-  ) {}
+  constructor(private readonly auth: AuthService, private readonly tokens: JwtTokenService) {}
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  async login(
-    @Body() body: Record<string, unknown>,
-    @Req() request: ClientIpRequest,
-  ) {
-    if (
-      !body ||
-      typeof body.email !== 'string' ||
-      typeof body.password !== 'string'
-    ) {
+  async login(@Body() body: Record<string, unknown>, @Req() request: ClientIpRequest) {
+    if (!body || typeof body.email !== 'string' || typeof body.password !== 'string' ||
+      Object.keys(body).some((key) => !['email', 'password'].includes(key))) {
       throw new UnauthorizedException('Invalid email or password.');
     }
     const result = await this.auth.login(

@@ -19,41 +19,33 @@ concurrency:
 
 jobs:
   quality:
-    name: Quality checks
+    name: API quality and container checks
     runs-on: ubuntu-latest
     services:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_DB: ponte_servicos
+          POSTGRES_DB: ponte_payments
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U ci -d ponte_servicos"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
+          --health-cmd "pg_isready -U ci -d ponte_payments"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql://ci:ci@localhost:5432/ponte_servicos?schema=public
-      DATABASE_URL_TEST: postgresql://ci:ci@localhost:5432/ponte_servicos_test?schema=public
-      REDIS_URL: redis://localhost:6379/0
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ponte_payments?schema=public
+      DATABASE_URL_TEST: postgresql://ci:ci@localhost:5432/ponte_payments_test?schema=public
+      JWT_SECRET: ci-only-jwt-secret-with-at-least-32-characters
+      JWT_EXPIRES_IN_SECONDS: 900
+      AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ci-v1
+      AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      JUNTOS_SE_FAZ_API_TOKEN: ''
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4.2.2
-
-      - name: Install pnpm
-        run: npm install --global pnpm@12.18.0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4.4.0
@@ -62,13 +54,11 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
+      - name: Install pnpm
+        run: npm install --global pnpm@12.18.0
+
       - name: Install dependencies
-        run: |
-          if [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" != "refs/heads/main" ]]; then
-            pnpm install --no-frozen-lockfile
-          else
-            pnpm install --frozen-lockfile
-          fi
+        run: pnpm install --frozen-lockfile
 
       - name: Format feature branch
         if: github.event_name == 'push' && github.ref != 'refs/heads/main'
@@ -81,20 +71,26 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -A
-            git commit -m "chore: sync feature branch dependencies and formatting"
+            git commit -m "style: format standalone payments API"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
 
-      - name: Create dedicated test database
+      - name: Create isolated test database
+        run: createdb -h localhost -p 5432 -U ci ponte_payments_test
         env:
-          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
-        run: docker exec "$POSTGRES_CONTAINER" createdb -U ci ponte_servicos_test
-
-      - name: Apply Prisma migrations to test database
-        run: DATABASE_URL="$DATABASE_URL_TEST" pnpm --filter @ponte-servicos/api prisma:migrate:deploy
+          PGPASSWORD: ci
+          PGUSER: ci
 
       - name: Generate Prisma Client
         run: pnpm --filter @ponte-servicos/api prisma:generate
+
+      - name: Apply database migrations
+        run: pnpm --filter @ponte-servicos/api prisma:migrate:deploy
+
+      - name: Apply migrations to isolated test database
+        run: pnpm --filter @ponte-servicos/api prisma:migrate:deploy
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL_TEST }}
 
       - name: Check formatting
         run: pnpm format:check
@@ -105,128 +101,46 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Test
+      - name: Unit and integration tests
         run: pnpm test
 
-      - name: Build
+      - name: Build API
         run: pnpm build
 
-      - name: Validate Docker Compose configuration
+      - name: Validate Docker Compose
         env:
-          POSTGRES_DB: ponte_servicos
+          POSTGRES_DB: ponte_payments
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci-local-only
-          REDIS_PASSWORD: redis-ci-local-only
-          API_INTERNAL_SHARED_SECRET: ci-internal-secret-change-me-32-characters
+          POSTGRES_PORT: 55432
+          API_PORT: 3301
+          JWT_SECRET: ci-only-jwt-secret-with-at-least-32-characters
           AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ci-v1
           AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
         run: docker compose config --quiet
 
-      - name: Build Docker application images
-        env:
-          POSTGRES_DB: ponte_servicos
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci-local-only
-          REDIS_PASSWORD: redis-ci-local-only
-          API_INTERNAL_SHARED_SECRET: ci-internal-secret-change-me-32-characters
-          AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ci-v1
-          AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
-        run: docker compose build api web worker migrate
+      - name: Build API image
+        run: docker compose build api
 
-      - name: Start full Docker Compose stack
+      - name: Smoke test standalone API container
         env:
-          POSTGRES_DB: ponte_servicos
+          POSTGRES_DB: ponte_payments
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci-local-only
           POSTGRES_PORT: 55432
-          REDIS_PASSWORD: redis-ci-local-only
-          REDIS_PORT: 56379
-          WEB_PORT: 3300
-          API_INTERNAL_SHARED_SECRET: ci-internal-secret-change-me-32-characters
-          AUTH_ALLOWED_ORIGINS: http://localhost:3300
-          AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ci-v1
-          AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
-        run: docker compose up -d
-
-      - name: Smoke test Docker Compose stack
-        env:
-          POSTGRES_DB: ponte_servicos
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci-local-only
-          POSTGRES_PORT: 55432
-          REDIS_PASSWORD: redis-ci-local-only
-          REDIS_PORT: 56379
-          WEB_PORT: 3300
-          API_INTERNAL_SHARED_SECRET: ci-internal-secret-change-me-32-characters
-          AUTH_ALLOWED_ORIGINS: http://localhost:3300
+          API_PORT: 3301
+          JWT_SECRET: ci-only-jwt-secret-with-at-least-32-characters
           AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ci-v1
           AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
         run: |
+          docker compose up -d --build
           for attempt in {1..45}; do
-            if curl --fail --silent http://127.0.0.1:3300/ >/dev/null; then
+            if curl --fail --silent http://127.0.0.1:3301/api/v1/health/database >/dev/null; then
               break
             fi
             sleep 2
           done
-          curl --fail --silent --show-error http://127.0.0.1:3300/ >/dev/null
-          curl --fail --silent --show-error http://127.0.0.1:3300/api/auth/csrf >/dev/null
-          docker compose ps
-          docker compose ps --status running --services | grep -qx worker
-
-      - name: Stop Docker Compose stack
-        if: always()
-        env:
-          POSTGRES_DB: ponte_servicos
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci-local-only
-          POSTGRES_PORT: 55432
-          REDIS_PASSWORD: redis-ci-local-only
-          REDIS_PORT: 56379
-          WEB_PORT: 3300
-          API_INTERNAL_SHARED_SECRET: ci-internal-secret-change-me-32-characters
-          AUTH_ALLOWED_ORIGINS: http://localhost:3300
-          AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ci-v1
-          AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
-        run: docker compose down -v
-
-      - name: Install Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
-
-      - name: Provision isolated E2E super administrator
-        env:
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/ponte_servicos_test?schema=public
-        run: |
-          bootstrap_password="E2e!$(openssl rand -hex 24)aA9"
-          permanent_password="E2e!$(openssl rand -hex 24)aA9"
-          echo "::add-mask::$bootstrap_password"
-          echo "::add-mask::$permanent_password"
-          echo "E2E_SUPER_ADMIN_EMAIL=e2e-super-admin@ponte-servicos.test" >> "$GITHUB_ENV"
-          echo "E2E_SUPER_ADMIN_BOOTSTRAP_PASSWORD=$bootstrap_password" >> "$GITHUB_ENV"
-          echo "E2E_SUPER_ADMIN_PASSWORD=$permanent_password" >> "$GITHUB_ENV"
-          SUPER_ADMIN_BOOTSTRAP_NAME="MVP E2E Super Admin" \
-          SUPER_ADMIN_BOOTSTRAP_EMAIL="e2e-super-admin@ponte-servicos.test" \
-          SUPER_ADMIN_BOOTSTRAP_PASSWORD="$bootstrap_password" \
-            pnpm --filter @ponte-servicos/api bootstrap:super-admin
-
-      - name: End-to-end tests
-        env:
-          API_INTERNAL_SHARED_SECRET: e2e-only-internal-secret-change-me-32
-          AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: e2e-v1
-          AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
-          AUTH_ALLOWED_ORIGINS: http://127.0.0.1:3000
-          API_INTERNAL_URL: http://127.0.0.1:3001
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/ponte_servicos_test?schema=public
-          E2E_SUPER_ADMIN_EMAIL: e2e-super-admin@ponte-servicos.test
-          JUNTOS_SE_FAZ_API_TOKEN: ${{ secrets.JUNTOS_SE_FAZ_API_TOKEN }}
-        run: pnpm test:e2e
-
-      - name: Upload Playwright diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-diagnostics-${{ github.run_id }}
-          path: |
-            test-results/e2e/
-            playwright-report/
-          if-no-files-found: ignore
-          retention-days: 7
+          curl --fail --silent --show-error http://127.0.0.1:3301/api/v1/health/database
+          curl --fail --silent --show-error http://127.0.0.1:3301/api/v1/openapi.json | grep -q 'Ponte Payments API'
+          curl --fail --silent --show-error http://127.0.0.1:3301/api/v1/docs | grep -q 'swagger-ui'
+          docker compose down -v

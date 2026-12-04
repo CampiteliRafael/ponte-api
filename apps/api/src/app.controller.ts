@@ -5,7 +5,7 @@ export class AppController {
   @Get()
   getStatus(): { service: string; status: string } {
     return {
-      service: 'ponte-servicos-api',
+      service: 'ponte-payments-api',
       status: 'ok',
     };
   }

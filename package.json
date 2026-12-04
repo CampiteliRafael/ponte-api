@@ -1,6 +1,6 @@
 {
-  "name": "ponte-servicos",
-  "version": "0.1.0",
+  "name": "ponte-payments-api",
+  "version": "1.0.0",
   "private": true,
   "packageManager": "pnpm@12.18.0",
   "engines": {
@@ -10,13 +10,11 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
-    "typecheck": "pnpm --filter @ponte-servicos/web typecheck && pnpm --filter @ponte-servicos/api typecheck",
+    "typecheck": "pnpm --filter @ponte-servicos/api typecheck",
     "test": "vitest run",
     "test:unit": "vitest run",
-    "build": "pnpm --filter @ponte-servicos/web build && pnpm --filter @ponte-servicos/api build",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
-    "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "build": "pnpm --filter @ponte-servicos/api build",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
