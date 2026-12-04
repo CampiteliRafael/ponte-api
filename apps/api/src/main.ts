@@ -5,6 +5,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AppModule } from './app.module.js';
+import { JwtTokenService } from './auth/jwt-token.service.js';
 import { parseTrustedProxyCidrs } from './auth/client-ip.js';
 import { createClientIpMiddleware } from './auth/client-ip.middleware.js';
 
@@ -15,6 +16,7 @@ const envPath = resolve(
 loadEnv({ path: envPath });
 
 async function bootstrap(): Promise<void> {
+  new JwtTokenService().validateConfiguration();
   const trustedProxyCidrs = parseTrustedProxyCidrs(
     process.env.TRUSTED_PROXY_CIDRS,
   );

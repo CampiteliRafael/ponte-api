@@ -10,26 +10,20 @@ export interface JwtPayload {
 
 @Injectable()
 export class JwtTokenService {
-  private readonly secret: string;
-  private readonly expiresInSeconds: number;
+  private readonly secret = process.env.JWT_SECRET ?? '';
+  private readonly expiresInSeconds = Number(process.env.JWT_EXPIRES_IN_SECONDS ?? 900);
 
-  constructor() {
-    const secret = process.env.JWT_SECRET;
-    if (!secret || Buffer.byteLength(secret, 'utf8') < 32) {
+  validateConfiguration(): void {
+    if (!this.secret || Buffer.byteLength(this.secret, 'utf8') < 32) {
       throw new TypeError('JWT_SECRET must contain at least 32 bytes.');
     }
-    this.secret = secret;
-    const configuredTtl = Number(process.env.JWT_EXPIRES_IN_SECONDS ?? 900);
     if (
-      !Number.isSafeInteger(configuredTtl) ||
-      configuredTtl < 60 ||
-      configuredTtl > 86_400
+      !Number.isSafeInteger(this.expiresInSeconds) ||
+      this.expiresInSeconds < 60 ||
+      this.expiresInSeconds > 86_400
     ) {
-      throw new TypeError(
-        'JWT_EXPIRES_IN_SECONDS must be between 60 and 86400.',
-      );
+      throw new TypeError('JWT_EXPIRES_IN_SECONDS must be between 60 and 86400.');
     }
-    this.expiresInSeconds = configuredTtl;
   }
 
   issue(user: { id: string; role: string }): {
@@ -37,6 +31,7 @@ export class JwtTokenService {
     tokenType: 'Bearer';
     expiresIn: number;
   } {
+    this.validateConfiguration();
     const now = Math.floor(Date.now() / 1000);
     const header = this.encode({ alg: 'HS256', typ: 'JWT' });
     const payload = this.encode({
@@ -55,6 +50,7 @@ export class JwtTokenService {
   }
 
   verify(token: string): JwtPayload {
+    this.validateConfiguration();
     const parts = token.split('.');
     if (parts.length !== 3)
       throw new UnauthorizedException('Invalid or expired access token.');

@@ -30,6 +30,6 @@ describe('JwtTokenService', () => {
 
   it('rejects secrets shorter than 32 bytes', () => {
     vi.stubEnv('JWT_SECRET', 'too-short');
-    expect(() => new JwtTokenService()).toThrow('JWT_SECRET must contain at least 32 bytes.');
+    expect(() => new JwtTokenService().validateConfiguration()).toThrow('JWT_SECRET must contain at least 32 bytes.');
   });
 });
