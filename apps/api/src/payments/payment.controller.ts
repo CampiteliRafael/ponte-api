@@ -1,109 +1,52 @@
 import {
-  Body,
-  Controller,
-  ForbiddenException,
-  HttpCode,
-  HttpStatus,
-  Param,
-  Post,
-  Req,
-  UnauthorizedException,
+  BadRequestException, Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, Req, UseGuards,
 } from '@nestjs/common';
-import type { IncomingMessage } from 'node:http';
-import { CSRF_COOKIE_NAME } from '../auth/auth-security.middleware.js';
-import { SessionService } from '../auth/session.service.js';
+import type { AuthenticatedRequest } from '../auth/jwt-auth.guard.js';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { PaymentQueryService } from './payment-query.service.js';
 import { PaymentService } from './payment.service.js';
 
-const SESSION_COOKIE_NAME = 'ponte_session';
-
-function readCookie(request: IncomingMessage, name: string): string | null {
-  const raw = request.headers.cookie;
-  if (!raw) return null;
-  const header = Array.isArray(raw) ? raw.join(';') : raw;
-  let value: string | null = null;
-  for (const part of header.split(';')) {
-    const separator = part.indexOf('=');
-    if (separator < 0 || part.slice(0, separator).trim() !== name) continue;
-    if (value !== null) return null;
-    value = part.slice(separator + 1).trim();
-  }
-  return value;
-}
-
 @Controller()
+@UseGuards(JwtAuthGuard)
 export class PaymentController {
-  constructor(
-    private readonly sessions: SessionService,
-    private readonly payments: PaymentService,
-  ) {}
+  constructor(private readonly payments: PaymentService, private readonly queries: PaymentQueryService) {}
 
   @Post('contracts/:contractId/payments/:stage/attempts')
   @HttpCode(HttpStatus.CREATED)
-  async createAttempt(
+  createAttempt(
     @Param('contractId') contractId: string,
     @Param('stage') stage: string,
     @Body() body: Record<string, unknown>,
-    @Req() request: IncomingMessage,
+    @Req() request: AuthenticatedRequest,
   ) {
-    const session = await this.requireSession(request, true);
-    return this.payments.createAttempt(
-      session.userId,
-      contractId,
-      stage,
-      body?.method,
-    );
+    if (!body || typeof body.method !== 'string') throw new BadRequestException('Payment method is required.');
+    return this.payments.createAttempt(request.user!.id, contractId, stage, body.method);
   }
 
   @Post('payments/:paymentId/attempts/:attemptId/simulate-approval')
   @HttpCode(HttpStatus.OK)
-  async simulateApproval(
-    @Param('paymentId') paymentId: string,
-    @Param('attemptId') attemptId: string,
-    @Req() request: IncomingMessage,
-  ) {
-    const session = await this.requireSession(request, true);
-    return this.payments.simulateAction(
-      session.userId,
-      paymentId,
-      attemptId,
-      'approve',
-    );
+  simulateApproval(@Param('paymentId') paymentId: string, @Param('attemptId') attemptId: string, @Req() request: AuthenticatedRequest) {
+    return this.payments.simulateAction(request.user!.id, paymentId, attemptId, 'approve');
   }
 
   @Post('payments/:paymentId/attempts/:attemptId/simulate-decline')
   @HttpCode(HttpStatus.OK)
-  async simulateDecline(
-    @Param('paymentId') paymentId: string,
-    @Param('attemptId') attemptId: string,
-    @Req() request: IncomingMessage,
-  ) {
-    const session = await this.requireSession(request, true);
-    return this.payments.simulateAction(
-      session.userId,
-      paymentId,
-      attemptId,
-      'decline',
-    );
+  simulateDecline(@Param('paymentId') paymentId: string, @Param('attemptId') attemptId: string, @Req() request: AuthenticatedRequest) {
+    return this.payments.simulateAction(request.user!.id, paymentId, attemptId, 'decline');
   }
 
-  private async requireSession(request: IncomingMessage, requireCsrf = false) {
-    const cookie = readCookie(request, SESSION_COOKIE_NAME);
-    if (!cookie) throw new UnauthorizedException('Authentication required.');
-    const session = await this.sessions.validateAndTouch(cookie);
-    if (!session) throw new UnauthorizedException('Authentication required.');
-    if (requireCsrf) {
-      const csrfCookie = readCookie(request, CSRF_COOKIE_NAME);
-      const header = request.headers['x-csrf-token'];
-      const csrfHeader = typeof header === 'string' ? header : undefined;
-      if (
-        !csrfCookie ||
-        !csrfHeader ||
-        csrfCookie !== csrfHeader ||
-        !(await this.sessions.verifyCsrfToken(session.id, csrfHeader))
-      ) {
-        throw new ForbiddenException('CSRF validation failed.');
-      }
+  @Get('payments')
+  list(@Req() request: AuthenticatedRequest, @Query('page') page?: string, @Query('limit') limit?: string) {
+    const parsedPage = page === undefined ? 1 : Number(page);
+    const parsedLimit = limit === undefined ? 20 : Number(limit);
+    if (!Number.isSafeInteger(parsedPage) || parsedPage < 1 || !Number.isSafeInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 100) {
+      throw new BadRequestException('Pagination must use page >= 1 and limit between 1 and 100.');
     }
-    return session;
+    return this.queries.listForClient(request.user!.id, parsedPage, parsedLimit);
+  }
+
+  @Get('payments/:paymentId')
+  getById(@Req() request: AuthenticatedRequest, @Param('paymentId') paymentId: string) {
+    return this.queries.getForClient(request.user!.id, paymentId);
   }
 }
