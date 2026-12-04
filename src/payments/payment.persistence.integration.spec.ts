@@ -6,17 +6,56 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
 import 'reflect-metadata';
 
-const envPath = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  '../../../../.env',
-);
+const envPath = resolve(dirname(fileURLToPath(import.meta.url)), '../../.env');
 loadEnv({ path: envPath });
 
 const developmentDatabaseUrl = process.env.DATABASE_URL;
 const testDatabaseUrl = process.env.DATABASE_URL_TEST;
-const prefix = `feat005-${randomUUID()}`;
+const prefix = `payment-persistence-${randomUUID()}`;
 
-describe.skipIf(!testDatabaseUrl)('payment persistence integration', () => {
+function assertSafeTestDatabase(
+  developmentUrl: string | undefined,
+  testUrl: string | undefined,
+): asserts testUrl is string {
+  if (!developmentUrl || !testUrl) {
+    throw new Error(
+      'DATABASE_URL and DATABASE_URL_TEST are required for payment integration tests.',
+    );
+  }
+
+  const developmentDatabase = new URL(developmentUrl);
+  const testDatabase = new URL(testUrl);
+  const loopbackHosts = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+  const testDatabaseName = decodeURIComponent(
+    testDatabase.pathname.replace(/^\\//, ''),
+  );
+
+  if (!loopbackHosts.has(testDatabase.hostname)) {
+    throw new Error(
+      'DATABASE_URL_TEST must use a loopback host. Remote databases are not allowed for integration tests.',
+    );
+  }
+
+  if (!testDatabaseName.endsWith('_test')) {
+    throw new Error(
+      'DATABASE_URL_TEST must target a database whose name ends with "_test".',
+    );
+  }
+
+  const sameDatabase =
+    developmentDatabase.hostname === testDatabase.hostname &&
+    (developmentDatabase.port || '5432') ===
+      (testDatabase.port || '5432') &&
+    developmentDatabase.pathname === testDatabase.pathname;
+
+  if (sameDatabase) {
+    throw new Error(
+      'DATABASE_URL_TEST must point to a database separate from DATABASE_URL.',
+    );
+  }
+}
+
+describe('payment persistence integration', () => {
   let prisma: PrismaService | undefined;
   let originalDatabaseUrl: string | undefined;
   let clientId: string | undefined;
@@ -27,29 +66,7 @@ describe.skipIf(!testDatabaseUrl)('payment persistence integration', () => {
 
   beforeAll(async () => {
     originalDatabaseUrl = process.env.DATABASE_URL;
-    if (!testDatabaseUrl || !developmentDatabaseUrl) {
-      throw new Error(
-        'DATABASE_URL and DATABASE_URL_TEST are required for payment integration tests.',
-      );
-    }
-    const developmentDatabase = new URL(developmentDatabaseUrl);
-    const testDatabase = new URL(testDatabaseUrl);
-    const localHosts = new Set(['localhost', '127.0.0.1', '::1']);
-    const sameHost =
-      developmentDatabase.hostname === testDatabase.hostname ||
-      (localHosts.has(developmentDatabase.hostname) &&
-        localHosts.has(testDatabase.hostname));
-    const samePort =
-      (developmentDatabase.port || '5432') === (testDatabase.port || '5432');
-    if (
-      sameHost &&
-      samePort &&
-      developmentDatabase.pathname === testDatabase.pathname
-    ) {
-      throw new Error(
-        'DATABASE_URL_TEST must point to a database separate from DATABASE_URL.',
-      );
-    }
+    assertSafeTestDatabase(developmentDatabaseUrl, testDatabaseUrl);
 
     process.env.DATABASE_URL = testDatabaseUrl;
     prisma = new PrismaService();
@@ -57,7 +74,7 @@ describe.skipIf(!testDatabaseUrl)('payment persistence integration', () => {
 
     const client = await prisma.user.create({
       data: {
-        fullName: 'FEAT-005 Payment Client',
+        fullName: 'Payment Integration Client',
         email: `${prefix}-client@example.test`,
         emailNormalized: `${prefix}-client@example.test`,
         passwordHash: '$argon2id$synthetic-integration-hash',
@@ -65,9 +82,10 @@ describe.skipIf(!testDatabaseUrl)('payment persistence integration', () => {
       },
     });
     clientId = client.id;
+
     const provider = await prisma.user.create({
       data: {
-        fullName: 'FEAT-005 Payment Provider',
+        fullName: 'Payment Integration Provider',
         email: `${prefix}-provider@example.test`,
         emailNormalized: `${prefix}-provider@example.test`,
         passwordHash: '$argon2id$synthetic-integration-hash',
@@ -80,13 +98,14 @@ describe.skipIf(!testDatabaseUrl)('payment persistence integration', () => {
     const request = await prisma.serviceRequest.create({
       data: {
         clientId,
-        title: 'FEAT-005 integration request',
-        description: 'Synthetic request for payment persistence tests.',
+        title: 'Payment integration test request',
+        description: 'Synthetic request used only by automated integration tests.',
         category: 'TECHNOLOGY',
         mode: 'IN_PERSON',
         city: 'Campo Grande',
         state: 'MS',
         desiredExecutionAt: new Date(now.getTime() + 5 * 86_400_000),
+        status: 'CONTRACTED',
         expiresAt: new Date(now.getTime() + 7 * 86_400_000),
       },
     });
@@ -97,8 +116,9 @@ describe.skipIf(!testDatabaseUrl)('payment persistence integration', () => {
         serviceRequestId: request.id,
         providerId,
         amountCents: 12_550,
-        description: 'Synthetic proposal for payment persistence tests.',
+        description: 'Synthetic accepted proposal used by integration tests.',
         estimatedCompletionAt: new Date(now.getTime() + 4 * 86_400_000),
+        status: 'ACCEPTED',
       },
     });
     proposalId = proposal.id;
@@ -153,10 +173,11 @@ describe.skipIf(!testDatabaseUrl)('payment persistence integration', () => {
     else delete process.env.DATABASE_URL;
   });
 
-  it('persists two exact payment stages and prevents concurrent attempts per stage', async () => {
+  it('persists two payment stages and enforces database uniqueness constraints', async () => {
     if (!prisma || !contractId) {
       throw new Error('Payment integration setup did not run.');
     }
+
     const dueAt = new Date(Date.now() + 86_400_000);
     const initial = await prisma.payment.create({
       data: {
