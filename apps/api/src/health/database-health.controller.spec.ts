@@ -15,7 +15,7 @@ describe('DatabaseHealthController', () => {
     } as unknown as PrismaService);
 
     await expect(controller.checkDatabase()).resolves.toEqual({
-      service: 'ponte-servicos-api',
+      service: 'ponte-payments-api',
       status: 'ok',
       database: 'ok',
     });
