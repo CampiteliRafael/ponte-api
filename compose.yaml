@@ -1,15 +1,17 @@
+name: ponte-api
+
 services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-ponte_payments}
-      POSTGRES_USER: ${POSTGRES_USER:-ponte_payments}
+      POSTGRES_DB: ${POSTGRES_DB:-ponte_api}
+      POSTGRES_USER: ${POSTGRES_USER:-ponte_api}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
     ports:
-      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+      - '127.0.0.1:${POSTGRES_PORT:-5434}:5432'
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - ponte_api_postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
@@ -21,18 +23,18 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    image: ponte-payments-api:local
+    image: ponte-api:local
     command:
-      ['pnpm', '--filter', '@ponte-servicos/api', 'prisma:migrate:deploy']
+      ['npm', 'run', 'prisma:migrate:deploy', '--workspace=@ponte-servicos/api']
     restart: 'no'
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-ponte_payments}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}@postgres:5432/${POSTGRES_DB:-ponte_payments}?schema=public
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ponte_api}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}@postgres:5432/${POSTGRES_DB:-ponte_api}?schema=public
     depends_on:
       postgres:
         condition: service_healthy
 
   api:
-    image: ponte-payments-api:local
+    image: ponte-api:local
     build:
       context: .
       dockerfile: apps/api/Dockerfile
@@ -41,7 +43,7 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       PORT: 3001
-      DATABASE_URL: postgresql://${POSTGRES_USER:-ponte_payments}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}@postgres:5432/${POSTGRES_DB:-ponte_payments}?schema=public
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ponte_api}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}@postgres:5432/${POSTGRES_DB:-ponte_api}?schema=public
       JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no arquivo .env}
       JWT_EXPIRES_IN_SECONDS: ${JWT_EXPIRES_IN_SECONDS:-900}
       JUNTOS_SE_FAZ_API_TOKEN: ${JUNTOS_SE_FAZ_API_TOKEN:-}
@@ -69,4 +71,5 @@ services:
       start_period: 20s
 
 volumes:
-  postgres_data:
+  ponte_api_postgres_data:
+    name: ponte_api_postgres_data
