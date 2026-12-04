@@ -28,4 +28,4 @@ Thumbs.db
 test-results/
 
 # Generated Prisma Client
-apps/api/src/generated/prisma/
+src/generated/prisma/

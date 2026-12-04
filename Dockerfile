@@ -8,15 +8,12 @@ ENV NODE_ENV=production
 WORKDIR /workspace
 
 COPY package.json ./
-COPY apps/api/package.json apps/api/package.json
-
 RUN npm install --include=dev
 
 COPY . .
 
-RUN npm run prisma:generate --workspace=@ponte-servicos/api \
-    && npm run build --workspace=@ponte-servicos/api
+RUN npm run prisma:generate \
+    && npm run build
 
 EXPOSE 3001
-
-CMD ["npm", "run", "start:prod", "--workspace=@ponte-servicos/api"]
+CMD ["npm", "run", "start:prod"]

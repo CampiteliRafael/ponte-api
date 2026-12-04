@@ -9,7 +9,6 @@ Este repositório contém a API REST de pagamentos para o desafio técnico de De
 - Autenticação: JWT Bearer independente de sessão de navegador.
 - Gateway: Juntos Se Faz Staging.
 - Documentação: OpenAPI JSON e Swagger UI.
-- Gerenciador de pacotes: npm Workspaces.
 
 ## Isolamento de infraestrutura
 
@@ -48,4 +47,4 @@ A adaptação não altera divisão de valores, cálculos em centavos, prazos, es
 
 ## Execução e validação
 
-Consulte o README para configuração de ambiente, migrations, Docker Compose, comandos npm e testes.
+A aplicação, o schema Prisma e as migrations ficam na raiz do repositório. Consulte o README para configuração de ambiente, migrations, Docker Compose, comandos npm e testes.
