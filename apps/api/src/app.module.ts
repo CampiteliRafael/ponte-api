@@ -21,10 +21,19 @@ import { NotificationService } from './notifications/notification.service.js';
 import { OpenApiController } from './docs/openapi.controller.js';
 
 @Module({
-  controllers: [AppController, DatabaseHealthController, JwtAuthController, PaymentController, OpenApiController],
+  controllers: [
+    AppController,
+    DatabaseHealthController,
+    JwtAuthController,
+    PaymentController,
+    OpenApiController,
+  ],
   providers: [
     PrismaService,
-    { provide: Argon2AdmissionService, useFactory: () => new Argon2AdmissionService() },
+    {
+      provide: Argon2AdmissionService,
+      useFactory: () => new Argon2AdmissionService(),
+    },
     PasswordHasherService,
     AuthIdentifierService,
     AuthAttemptTransactionService,

@@ -1,4 +1,9 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import type { IncomingMessage } from 'node:http';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { JwtTokenService } from './jwt-token.service.js';
@@ -9,12 +14,18 @@ export interface AuthenticatedRequest extends IncomingMessage {
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(private readonly tokens: JwtTokenService, private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly tokens: JwtTokenService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const authorization = request.headers.authorization;
-    if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) {
+    if (
+      typeof authorization !== 'string' ||
+      !authorization.startsWith('Bearer ')
+    ) {
       throw new UnauthorizedException('Bearer access token required.');
     }
     const payload = this.tokens.verify(authorization.slice(7).trim());
