@@ -2,7 +2,7 @@
 
 API REST independente para criação e consulta de pagamentos, preparada para o desafio técnico de Desenvolvedor Back-end Júnior.
 
-A solução utiliza **NestJS, TypeScript, PostgreSQL e Prisma**, com autenticação JWT e integração ao **Juntos Se Faz Gateway em Staging**. O repositório contém somente a aplicação de API e os recursos necessários para executá-la, testá-la e avaliá-la. O frontend e o BFF do projeto original não fazem parte deste repositório.
+A solução utiliza **NestJS, TypeScript, PostgreSQL e Prisma**, com autenticação JWT e integração ao **Juntos Se Faz Gateway em Staging**. O repositório contém somente a API e os recursos necessários para executá-la, testá-la e avaliá-la. O frontend e o BFF do projeto original não fazem parte deste repositório.
 
 > O gateway está em Staging: as operações são simuladas e não movimentam dinheiro real.
 
@@ -18,12 +18,12 @@ A solução utiliza **NestJS, TypeScript, PostgreSQL e Prisma**, com autenticaç
 - Testes unitários e de integração da API.
 - Docker Compose para execução local.
 
-Entidades de domínio como usuários, contratos, propostas e solicitações permanecem no schema e nas migrations quando são necessárias à integridade, titularidade, prazos e transições financeiras existentes. Os controllers de funcionalidades fora do escopo do desafio não são registrados nem mantidos como endpoints públicos desta API. As regras financeiras aprovadas foram preservadas.
+Entidades de domínio como usuários, contratos, propostas e solicitações permanecem no schema e nas migrations quando são necessárias à integridade, titularidade, prazos e transições financeiras existentes. Os controllers de funcionalidades fora do escopo do desafio não são registrados como endpoints públicos desta API. As regras financeiras aprovadas foram preservadas.
 
 ## Tecnologias
 
-- Node.js 26.13.1
-- pnpm 12.18.0
+- Node.js 26.13.1 e npm 11+
+- npm Workspaces
 - TypeScript 6
 - NestJS 12
 - PostgreSQL 17
@@ -52,20 +52,34 @@ NestJS REST API (/api/v1)
 
 O consumidor acessa diretamente o NestJS e envia `Authorization: Bearer <token>`. Não há dependência de Next.js, sessão/cookie de navegador, CSRF ou segredo compartilhado com BFF.
 
+## Isolamento do banco de dados
+
+O ambiente local do `ponte-api` é independente do `ponte-servicos`:
+
+- Banco padrão: `ponte_api`.
+- Usuário padrão: `ponte_api`.
+- Porta local padrão: `5434`.
+- Volume Docker exclusivo: `ponte_api_postgres_data`.
+- Banco de testes: `ponte_api_test`.
+
+Não configure o `DATABASE_URL` para apontar ao banco do app original. Não reutilize o volume Docker do `ponte-servicos`. Mesmo que o PostgreSQL seja compartilhado como serviço instalado na máquina, use banco e usuário próprios para esta API.
+
 ## Pré-requisitos
 
 - Node.js 26.13.1
-- pnpm 12.18.0
+- npm 11 ou superior
 - Docker e Docker Compose, ou PostgreSQL 17 instalado
 - Token de acesso do Juntos Se Faz Staging
 
 ## Configuração local
 
-1. Instale as dependências:
+1. Instale as dependências na raiz:
 
    ```bash
-   pnpm install
+   npm install
    ```
+
+   O projeto utiliza npm Workspaces; execute os comandos a partir da raiz do repositório.
 
 2. Crie o arquivo de ambiente:
 
@@ -73,42 +87,36 @@ O consumidor acessa diretamente o NestJS e envia `Authorization: Bearer <token>`
    cp .env.example .env
    ```
 
-3. Configure as variáveis:
+   No PowerShell:
 
-   | Variável | Finalidade |
-   |---|---|
-   | `POSTGRES_PASSWORD` | Senha do PostgreSQL local no Compose |
-   | `DATABASE_URL` | Conexão PostgreSQL da API/Prisma |
-   | `DATABASE_URL_TEST` | Banco isolado para testes de integração |
-   | `JWT_SECRET` | Segredo JWT com pelo menos 32 bytes |
-   | `JWT_EXPIRES_IN_SECONDS` | Validade do token (900 segundos por padrão) |
-   | `AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION` | Versão da chave HMAC antiabuso |
-   | `AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64` | Chave HMAC em Base64 |
-   | `JUNTOS_SE_FAZ_API_TOKEN` | Token do gateway Staging |
-   | `TRUSTED_PROXY_CIDRS` | CIDRs de proxies confiáveis, se aplicável |
+   ```powershell
+   Copy-Item .env.example .env
+   ```
 
-   Gere um segredo JWT com `openssl rand -base64 48`. Os valores de exemplo são apenas locais; nunca versione `.env` ou credenciais reais.
+3. Configure as variáveis. Gere um segredo JWT com `openssl rand -base64 48`. Os valores de exemplo são apenas locais; nunca versione `.env` ou credenciais reais.
 
-4. Suba o PostgreSQL:
+4. Inicie o PostgreSQL exclusivo do projeto:
 
    ```bash
    docker compose up -d postgres
    ```
 
-5. Gere o Prisma Client e aplique as migrations:
+5. Gere o Prisma Client e aplique as migrations existentes:
 
    ```bash
-   pnpm --filter @ponte-servicos/api prisma:generate
-   pnpm --filter @ponte-servicos/api prisma:migrate:deploy
+   npm run prisma:generate --workspace=@ponte-servicos/api
+   npm run prisma:migrate:deploy --workspace=@ponte-servicos/api
    ```
 
 6. Inicie a API:
 
    ```bash
-   pnpm --filter @ponte-servicos/api start:dev
+   npm run start:dev --workspace=@ponte-servicos/api
    ```
 
 Base URL local: `http://localhost:3001/api/v1`.
+
+Para criar uma migration durante desenvolvimento, utilize `npm run prisma:migrate:dev --workspace=@ponte-servicos/api` e revise o SQL gerado antes de aplicá-lo em outros ambientes.
 
 ## Docker Compose
 
@@ -124,11 +132,13 @@ O Compose sobe PostgreSQL, aplica migrations e inicia a API. Para encerrar:
 docker compose down
 ```
 
-Para apagar também os dados persistidos localmente (operação destrutiva):
+Para apagar os dados exclusivos deste projeto (operação destrutiva):
 
 ```bash
 docker compose down -v
 ```
+
+O volume nomeado é `ponte_api_postgres_data`; não execute comandos de remoção de volumes do Docker sem conferir o nome.
 
 ## Swagger / OpenAPI
 
@@ -144,16 +154,6 @@ Na interface Swagger, utilize **Authorize** para informar o JWT e testar as rota
 `POST /api/v1/auth/login` autentica contas já cadastradas e emite um JWT. O fluxo de pagamentos exige usuário ativo com papel `CLIENT` e contrato elegível pertencente a esse cliente.
 
 Não há cadastro público de clientes nem criação de contratos nesta API: esses recursos estão fora do escopo do desafio. Para testar pagamentos, o banco precisa conter registros válidos de cliente e contrato. Eles devem ser preparados por processo administrativo/seed controlado, respeitando os relacionamentos e estados do domínio; não use dados pessoais ou credenciais reais em demonstrações.
-
-Exemplo de login:
-
-```bash
-curl -X POST http://localhost:3001/api/v1/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"client@example.com","password":"your-password"}'
-```
-
-Use `accessToken` retornado como Bearer token.
 
 ## Endpoints
 
@@ -171,31 +171,6 @@ Prefixo global: `/api/v1`.
 | GET | `/payments/:paymentId` | JWT | Consultar pagamento e tentativas |
 | POST | `/payments/:paymentId/attempts/:attemptId/simulate-approval` | JWT | Solicitar aprovação simulada |
 | POST | `/payments/:paymentId/attempts/:attemptId/simulate-decline` | JWT | Solicitar recusa simulada |
-
-### Exemplo de criação de tentativa
-
-```http
-POST /api/v1/contracts/{contractId}/payments/INITIAL/attempts
-Authorization: Bearer <accessToken>
-Content-Type: application/json
-```
-
-```json
-{
-  "method": "PIX"
-}
-```
-
-Métodos aceitos: `PIX` e `CARD`. Valor, estado e identificadores do gateway são controlados pelo backend e não devem ser enviados pelo cliente.
-
-### Exemplo de consulta
-
-```http
-GET /api/v1/payments?page=1&limit=20&stage=INITIAL&status=PENDING
-Authorization: Bearer <accessToken>
-```
-
-Paginação: `page` mínimo 1; `limit` padrão 20 e máximo 100. Filtros: `stage` (INITIAL/FINAL) e `status` (PENDING, PROCESSING, PAID, FAILED, CANCELLED, EXPIRED). A titularidade é sempre aplicada no banco para o cliente autenticado.
 
 ## Fluxo de pagamento
 
@@ -222,13 +197,13 @@ Não há cobrança real, webhooks ou reembolsos reais declarados como entregues.
 ## Testes e qualidade
 
 ```bash
-pnpm test
-pnpm typecheck
-pnpm build
-pnpm check
+npm test
+npm run typecheck
+npm run build
+npm run check
 ```
 
-`pnpm check` executa formatação, lint, typecheck, testes e build. Testes de integração devem usar um banco isolado identificado como teste; nunca a base com dados reais.
+Os testes de integração devem usar exclusivamente `DATABASE_URL_TEST`, apontando para `ponte_api_test`, nunca para o banco do app original ou para uma base com dados reais.
 
 ## Segurança
 
