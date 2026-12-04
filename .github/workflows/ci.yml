@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
+      - 'refactor/**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: API quality and container checks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: ponte_api_ci
+          POSTGRES_USER: ponte_api_ci
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ponte_api_ci -d ponte_api_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ponte_api_ci:ci@localhost:5432/ponte_api_ci?schema=public
+      DATABASE_URL_TEST: postgresql://ponte_api_ci:ci@localhost:5432/ponte_api_ci_test?schema=public
+      JWT_SECRET: ci-only-jwt-secret-with-at-least-32-characters
+      JWT_EXPIRES_IN_SECONDS: 900
+      AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ci-v1
+      AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      JUNTOS_SE_FAZ_API_TOKEN: ''
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4.2.2
+      - name: Set up Node.js and npm
+        uses: actions/setup-node@v4.4.0
+        with:
+          node-version: 26.13.1
+      - name: Install dependencies
+        run: npm install
+      - name: Create isolated test database
+        run: createdb -h localhost -p 5432 -U ponte_api_ci ponte_api_ci_test
+        env:
+          PGPASSWORD: ci
+          PGUSER: ponte_api_ci
+      - name: Generate Prisma Client
+        run: npm run prisma:generate
+      - name: Apply database migrations
+        run: npm run prisma:migrate:deploy
+      - name: Apply migrations to isolated test database
+        run: npm run prisma:migrate:deploy
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL_TEST }}
+      - name: Format
+        run: npm run format
+      - name: Check formatting
+        run: npm run format:check
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit and integration tests
+        run: npm test
+      - name: Build API
+        run: npm run build
+      - name: Validate Docker Compose
+        env:
+          POSTGRES_DB: ponte_api_ci
+          POSTGRES_USER: ponte_api_ci
+          POSTGRES_PASSWORD: ci-local-only
+          POSTGRES_PORT: 55432
+          API_PORT: 3301
+          JWT_SECRET: ci-only-jwt-secret-with-at-least-32-characters
+          AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ci-v1
+          AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+        run: docker compose config --quiet
+      - name: Build API image
+        env:
+          POSTGRES_DB: ponte_api_ci
+          POSTGRES_USER: ponte_api_ci
+          POSTGRES_PASSWORD: ci-local-only
+          JWT_SECRET: ci-only-jwt-secret-with-at-least-32-characters
+          AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ci-v1
+          AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+        run: docker compose build api
+      - name: Smoke test standalone API container
+        env:
+          POSTGRES_DB: ponte_api_ci
+          POSTGRES_USER: ponte_api_ci
+          POSTGRES_PASSWORD: ci-local-only
+          POSTGRES_PORT: 55432
+          API_PORT: 3301
+          JWT_SECRET: ci-only-jwt-secret-with-at-least-32-characters
+          AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ci-v1
+          AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+        run: |
+          docker compose up -d --build
+          for attempt in {1..45}; do
+            if curl --fail --silent http://127.0.0.1:3301/api/v1/health/database >/dev/null; then break; fi
+            sleep 2
+          done
+          curl --fail --silent --show-error http://127.0.0.1:3301/api/v1/health/database
+          curl --fail --silent --show-error http://127.0.0.1:3301/api/v1/openapi.json | grep -q 'Ponte Payments API'
+          curl --fail --silent --show-error http://127.0.0.1:3301/api/v1/docs | grep -q 'swagger-ui'
+          docker compose down -v
