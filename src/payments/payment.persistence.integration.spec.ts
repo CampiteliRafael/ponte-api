@@ -2,8 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { config as loadEnv } from 'dotenv';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { NotificationService } from '../notifications/notification.service.js';
+import { PaymentService } from './payment.service.js';
+import {
+  PaymentGatewayService,
+  type GatewayPaymentResponse,
+} from './payment-gateway.service.js';
 import 'reflect-metadata';
 
 const envPath = resolve(dirname(fileURLToPath(import.meta.url)), '../../.env');
@@ -12,6 +18,25 @@ loadEnv({ path: envPath });
 const developmentDatabaseUrl = process.env.DATABASE_URL;
 const testDatabaseUrl = process.env.DATABASE_URL_TEST;
 const prefix = `payment-persistence-${randomUUID()}`;
+const fixedNow = new Date('2026-12-01T12:00:00.000Z');
+
+function gatewayResponse(
+  id: string,
+  status: GatewayPaymentResponse['status'],
+): GatewayPaymentResponse {
+  return {
+    id,
+    status,
+    environment: 'staging',
+    simulated: true,
+    createdAt: fixedNow.toISOString(),
+  };
+}
+
+const gateway = {
+  createPayment: vi.fn<PaymentGatewayService['createPayment']>(),
+  performAction: vi.fn<PaymentGatewayService['performAction']>(),
+};
 
 function assertSafeTestDatabase(
   developmentUrl: string | undefined,
@@ -60,6 +85,8 @@ describe('payment persistence integration', () => {
   let originalDatabaseUrl: string | undefined;
   let clientId: string | undefined;
   let providerId: string | undefined;
+  let otherClientId: string | undefined;
+  let paymentService: PaymentService | undefined;
   let requestId: string | undefined;
   let proposalId: string | undefined;
   let contractId: string | undefined;
@@ -94,7 +121,18 @@ describe('payment persistence integration', () => {
     });
     providerId = provider.id;
 
-    const now = new Date();
+    const otherClient = await prisma.user.create({
+      data: {
+        fullName: 'Payment Integration Other Client',
+        email: `${prefix}-other-client@example.test`,
+        emailNormalized: `${prefix}-other-client@example.test`,
+        passwordHash: '$argon2id$synthetic-integration-hash',
+        role: 'CLIENT',
+      },
+    });
+    otherClientId = otherClient.id;
+
+    const now = fixedNow;
     const request = await prisma.serviceRequest.create({
       data: {
         clientId,
@@ -136,6 +174,11 @@ describe('payment persistence integration', () => {
       },
     });
     contractId = contract.id;
+    paymentService = new PaymentService(
+      prisma,
+      gateway as unknown as PaymentGatewayService,
+      new NotificationService(prisma),
+    );
   }, 20_000);
 
   afterAll(async () => {
@@ -161,17 +204,76 @@ describe('payment persistence integration', () => {
         });
         await prisma.serviceRequest.deleteMany({ where: { id: requestId } });
       }
-      const userIds = [clientId, providerId].filter((value): value is string =>
+      const userIds = [clientId, providerId, otherClientId].filter((value): value is string =>
         Boolean(value),
       );
       if (userIds.length > 0) {
-        await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+        await prisma.notification.deleteMany({
+          where: { userId: { in: userIds } },
+        });
+      }
+      const cleanupUserIds = [clientId, providerId, otherClientId].filter((value): value is string =>
+        Boolean(value),
+      );
+      if (cleanupUserIds.length > 0) {
+        await prisma.user.deleteMany({ where: { id: { in: cleanupUserIds } } });
       }
       await prisma.$disconnect();
     }
     if (originalDatabaseUrl) process.env.DATABASE_URL = originalDatabaseUrl;
     else delete process.env.DATABASE_URL;
   });
+
+  beforeEach(() => {
+    gateway.createPayment.mockReset();
+    gateway.performAction.mockReset();
+    gateway.createPayment.mockResolvedValue(
+      gatewayResponse('payments-pending', 'pending'),
+    );
+    gateway.performAction.mockResolvedValue(
+      gatewayResponse('payments-approved', 'approved'),
+    );
+  });
+
+  afterEach(async () => {
+    if (!prisma || !contractId) return;
+
+    const payments = await prisma.payment.findMany({
+      where: { contractId },
+      select: { id: true },
+    });
+    await prisma.notification.deleteMany({
+      where: {
+        userId: { in: [clientId!, providerId!, otherClientId!] },
+      },
+    });
+    await prisma.paymentAttempt.deleteMany({
+      where: { paymentId: { in: payments.map((payment) => payment.id) } },
+    });
+    await prisma.payment.deleteMany({ where: { contractId } });
+    await prisma.contract.update({
+      where: { id: contractId },
+      data: {
+        status: 'AWAITING_INITIAL_PAYMENT',
+        initialPaymentDueAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+  });
+
+  async function createInitialPayment(dueAt = new Date(Date.now() + 86_400_000)) {
+    if (!prisma || !contractId) {
+      throw new Error('Payment integration setup did not run.');
+    }
+    return prisma.payment.create({
+      data: {
+        contractId,
+        stage: 'INITIAL',
+        amountCents: 6_275,
+        status: 'PENDING',
+        dueAt,
+      },
+    });
+  }
 
   it('persists two payment stages and enforces database uniqueness constraints', async () => {
     if (!prisma || !contractId) {
