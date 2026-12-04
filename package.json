@@ -23,7 +23,8 @@
     "prisma:migrate:dev": "prisma migrate dev --config prisma.config.ts",
     "prisma:migrate:deploy": "prisma migrate deploy --config prisma.config.ts",
     "worker:retention": "node dist/worker/main.js",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build"
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build",
+    "prisma:seed": "prisma db seed --config prisma.config.ts"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",
