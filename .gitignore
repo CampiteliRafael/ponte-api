@@ -1,6 +1,5 @@
 # Dependencies
 node_modules/
-.pnpm-store/
 
 # Build outputs
 .next/
@@ -18,7 +17,6 @@ coverage/
 *.log
 *.tsbuildinfo
 npm-debug.log*
-pnpm-debug.log*
 
 # Operating system / editor
 .DS_Store
