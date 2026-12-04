@@ -1,39 +1,46 @@
-# Adaptação do Ponte para API independente de pagamentos
+# API independente de pagamentos
 
-## Decisões
+## Objetivo e escopo
 
-- Escopo da aplicação NestJS: pagamentos.
-- Autenticação externa: JWT Bearer independente do BFF.
-- Banco: PostgreSQL com Prisma.
+Este repositório contém a API REST de pagamentos para o desafio técnico de Desenvolvedor Back-end Júnior. O frontend e o BFF do Ponte não fazem parte da entrega.
+
+- Framework: NestJS com TypeScript.
+- Persistência: PostgreSQL e Prisma.
+- Autenticação: JWT Bearer independente de sessão de navegador.
 - Gateway: Juntos Se Faz Staging.
-- Repositório: ponte-api; o repositório original Ponte permanece preservado.
+- Documentação: OpenAPI JSON e Swagger UI.
 
-## Composição da aplicação
+## Composição HTTP
 
-O AppModule registra somente controllers e providers necessários à API de pagamentos: health checks, autenticação JWT, pagamentos, consultas, gateway, notificações usadas pelo fluxo financeiro, Prisma e documentação OpenAPI.
+O AppModule registra somente liveness, health check do banco, autenticação JWT, pagamentos e documentação. O consumidor chama diretamente o NestJS; não são necessários Next.js, cookies, CSRF ou segredo compartilhado com BFF.
 
-A aplicação não registra o frontend Next.js nem exige chamadas server-to-server autenticadas por segredo compartilhado. O cliente consome diretamente o NestJS e envia Authorization: Bearer.
+## Dependências de domínio preservadas
 
-## Dependências de domínio mantidas
+Usuários e contratos são necessários para autenticação, titularidade, integridade referencial, etapas e prazos do pagamento. Propostas e solicitações permanecem no schema/migrations porque fazem parte do histórico e de transições já existentes do domínio. Notificações são utilizadas pelo fluxo financeiro. O histórico de migrations foi preservado para permitir atualização segura de bancos existentes.
 
-O escopo HTTP é pagamentos, mas o schema e as migrations mantêm entidades referenciadas pelo fluxo financeiro. User é necessário para autenticação e ownership. Contract é necessário para titularidade, etapa, prazo e estado. Proposal e ServiceRequest participam das transições existentes quando o pagamento inicial expira. Notification é usada para registrar eventos do fluxo.
-
-Não remover essas dependências sem migração e aprovação explícita das regras de negócio.
+Não remover ou simplificar essas entidades sem revisar as dependências e obter aprovação para qualquer mudança de regra de negócio.
 
 ## Autenticação
 
-POST /api/v1/auth/login valida credenciais por meio do AuthService existente sem criar sessão de navegador. JwtTokenService emite JWT HS256 com expiração configurável. JwtAuthGuard valida assinatura e claims, consulta o usuário no banco e confirma que a conta permanece ativa e que o papel não foi alterado.
-
-As rotas de pagamento exigem JWT. Não são exigidos cookie de sessão, token CSRF, Origin do navegador ou API_INTERNAL_SHARED_SECRET.
+POST /api/v1/auth/login valida credenciais existentes e emite JWT. O guard verifica assinatura, expiração, existência, papel e status atual da conta. As rotas de pagamentos são limitadas a clientes ativos e os registros consultados são sempre filtrados pela titularidade no banco.
 
 ## Contratos HTTP
 
-O prefixo é /api/v1. A API expõe liveness, health check do banco, login, identidade autenticada, criação de tentativas, simulações Staging e consultas de pagamentos próprios. As listagens são paginadas e filtráveis por etapa e estado, sempre com filtro de titularidade aplicado no banco.
+Prefixo: /api/v1.
 
-## Documentação
+- POST /auth/login e GET /auth/me.
+- POST /payments e POST /contracts/:contractId/payments/:stage/attempts.
+- GET /payments com paginação e filtros.
+- GET /payments/:paymentId com histórico de tentativas.
+- Endpoints de simulação de aprovação/recusa no gateway Staging.
+- GET /health/database e GET /openapi.json; Swagger UI em /docs.
 
-GET /api/v1/openapi.json entrega a especificação OpenAPI. GET /api/v1/docs entrega a página Swagger UI. A especificação precisa ser mantida junto com os controllers e os DTOs/validações reais.
+A especificação OpenAPI deve permanecer sincronizada com controllers e validações.
 
 ## Regras financeiras
 
-A adaptação não altera divisão de valores, cálculo em centavos, prazos, estados, transições, autorização de propriedade ou integração simulada. O gateway Staging permanece a única autoridade para as respostas de aprovação/recusa da demonstração.
+A adaptação não altera divisão de valores, cálculos em centavos, prazos, estados, transições, autorização de titularidade ou comportamento do gateway. O ambiente Staging é simulado e não representa movimentação financeira real.
+
+## Execução e validação
+
+Consulte o README para configuração de ambiente, migrations, Docker Compose, comandos de qualidade e testes.

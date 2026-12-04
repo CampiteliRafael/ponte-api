@@ -13,7 +13,6 @@ RUN npm install --global pnpm@12.18.0
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/package.json
-COPY apps/web/package.json apps/web/package.json
 
 RUN pnpm install --frozen-lockfile --prod=false
 
