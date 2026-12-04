@@ -51,7 +51,7 @@ function assertSafeTestDatabase(
   const testDatabase = new URL(testUrl);
   const loopbackHosts = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
   const testDatabaseName = decodeURIComponent(
-    testDatabase.pathname.slice(1)
+    testDatabase.pathname.slice(1),
   );
 
   if (!loopbackHosts.has(testDatabase.hostname)) {
@@ -209,19 +209,14 @@ describe('payment persistence integration', () => {
         });
         await prisma.serviceRequest.deleteMany({ where: { id: requestId } });
       }
-      const userIds = [clientId, providerId, otherClientId].filter((value): value is string =>
-        Boolean(value),
+      const userIds = [clientId, providerId, otherClientId].filter(
+        (value): value is string => Boolean(value),
       );
       if (userIds.length > 0) {
         await prisma.notification.deleteMany({
           where: { userId: { in: userIds } },
         });
-      }
-      const cleanupUserIds = [clientId, providerId, otherClientId].filter((value): value is string =>
-        Boolean(value),
-      );
-      if (cleanupUserIds.length > 0) {
-        await prisma.user.deleteMany({ where: { id: { in: cleanupUserIds } } });
+        await prisma.user.deleteMany({ where: { id: { in: userIds } } });
       }
       await prisma.$disconnect();
     }
@@ -247,11 +242,14 @@ describe('payment persistence integration', () => {
       where: { contractId },
       select: { id: true },
     });
-    await prisma.notification.deleteMany({
-      where: {
-        userId: { in: [clientId!, providerId!, otherClientId!] },
-      },
-    });
+    const userIds = [clientId, providerId, otherClientId].filter(
+      (value): value is string => Boolean(value),
+    );
+    if (userIds.length > 0) {
+      await prisma.notification.deleteMany({
+        where: { userId: { in: userIds } },
+      });
+    }
     await prisma.paymentAttempt.deleteMany({
       where: { paymentId: { in: payments.map((payment) => payment.id) } },
     });
@@ -365,7 +363,7 @@ describe('payment persistence integration', () => {
   });
 
   it('creates and persists a payment attempt through PaymentService', async () => {
-    if (!prisma || !paymentService || !clientId || !contractId) {
+    if (!prisma || !paymentService || !clientId || !providerId || !contractId) {
       throw new Error('Payment integration setup did not run.');
     }
     const payment = await createInitialPayment();
@@ -438,7 +436,7 @@ describe('payment persistence integration', () => {
     await expect(
       prisma.notification.count({
         where: {
-          userId: { in: [clientId, providerId!] },
+          userId: { in: [clientId, providerId] },
           type: 'PAYMENT_CONFIRMED',
           resourceId: contractId,
         },
