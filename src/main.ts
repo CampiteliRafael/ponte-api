@@ -14,8 +14,12 @@ loadEnv({ path: envPath });
 
 async function bootstrap(): Promise<void> {
   new JwtTokenService().validateConfiguration();
-  const trustedProxyCidrs = parseTrustedProxyCidrs(process.env.TRUSTED_PROXY_CIDRS);
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
+  const trustedProxyCidrs = parseTrustedProxyCidrs(
+    process.env.TRUSTED_PROXY_CIDRS,
+  );
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+  });
   app.useBodyParser('json', { limit: '1mb' });
   app.use(createClientIpMiddleware(trustedProxyCidrs));
   app.enableShutdownHooks();
