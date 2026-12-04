@@ -406,7 +406,7 @@ describe('payment persistence integration', () => {
   });
 
   it('persists a Staging approval and advances the initial contract', async () => {
-    if (!prisma || !paymentService || !clientId || !contractId) {
+    if (!prisma || !paymentService || !clientId || !providerId || !contractId) {
       throw new Error('Payment integration setup did not run.');
     }
     const payment = await createInitialPayment();
