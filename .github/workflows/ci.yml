@@ -120,6 +120,13 @@ jobs:
         run: docker compose config --quiet
 
       - name: Build API image
+        env:
+          POSTGRES_DB: ponte_payments
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-local-only
+          JWT_SECRET: ci-only-jwt-secret-with-at-least-32-characters
+          AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION: ci-v1
+          AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
         run: docker compose build api
 
       - name: Smoke test standalone API container
