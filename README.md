@@ -152,7 +152,31 @@ Na interface Swagger, utilize **Authorize** para informar o JWT e testar as rota
 
 `POST /api/v1/auth/login` autentica contas já cadastradas e emite um JWT. O fluxo de pagamentos exige usuário ativo com papel `CLIENT` e contrato elegível pertencente a esse cliente.
 
-Não há cadastro público de clientes nem criação de contratos nesta API: esses recursos estão fora do escopo do desafio. Para testar pagamentos, o banco precisa conter registros válidos de cliente e contrato. Eles devem ser preparados por processo administrativo/seed controlado, respeitando os relacionamentos e estados do domínio; não use dados pessoais ou credenciais reais em demonstrações.
+Não há cadastro público de clientes nem criação de contratos nesta API: esses recursos estão fora do escopo do desafio. O seeder de desenvolvimento prepara somente as contas e perfis fictícios de CLIENT e PROVIDER; ele não cria contratos, pagamentos ou tentativas e não altera regras financeiras.
+
+### Criar contas locais de demonstração
+
+1. Copie `.env.example` para `.env` e configure `SEED_CLIENT_EMAIL`, `SEED_CLIENT_PASSWORD`, `SEED_PROVIDER_EMAIL` e `SEED_PROVIDER_PASSWORD`. Use senhas locais fortes, diferentes entre si e com pelo menos 12 caracteres.
+2. Aplique as migrations e gere o Prisma Client:
+   
+   ```bash
+   npm run prisma:generate
+   npm run prisma:migrate:deploy
+   ```
+
+3. Execute explicitamente o seeder:
+
+   ```bash
+   npm run prisma:seed
+   ```
+
+O comando cria ou atualiza duas contas fictícias, com os perfis correspondentes. As senhas são armazenadas com Argon2id usando os parâmetros adotados pela aplicação. A execução é idempotente: não duplica os registros. Se um e-mail configurado já pertencer a uma conta de outro papel, o seeder interrompe a execução em vez de alterar o papel.
+
+Por segurança, o seeder só executa com `NODE_ENV=development`, host PostgreSQL local (`localhost`, `127.0.0.1` ou `::1`) e banco `ponte_api` ou `ponte_api_test`. Ele nunca é executado automaticamente pelas migrations. Não configure essas variáveis em staging ou produção.
+
+As credenciais ficam somente no arquivo `.env`, que não deve ser versionado. Os valores de `.env.example` são placeholders e precisam ser substituídos.
+
+Para testar pagamentos, ainda será necessário preparar um contrato elegível e seus registros de pagamento por um fixture específico, respeitando os relacionamentos e estados existentes. Esse conjunto não faz parte deste seeder inicial.
 
 ## Endpoints
 
