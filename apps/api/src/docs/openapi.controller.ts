@@ -15,6 +15,21 @@ const openApiDocument = {
     schemas: {
       LoginRequest: { type: 'object', required: ['email', 'password'], properties: { email: { type: 'string', format: 'email', example: 'client@example.com' }, password: { type: 'string', format: 'password', example: 'ChangeMe123!' } }, additionalProperties: false },
       PaymentAttemptRequest: { type: 'object', required: ['method'], properties: { method: { type: 'string', enum: ['PIX', 'CARD'], example: 'PIX' } }, additionalProperties: false },
+      CreatePaymentRequest: {
+        type: 'object',
+        required: ['contractId', 'stage', 'method'],
+        additionalProperties: false,
+        properties: {
+          contractId: { type: 'string', format: 'uuid' },
+          stage: { type: 'string', enum: ['INITIAL', 'FINAL'] },
+          method: { type: 'string', enum: ['PIX', 'CARD'] },
+        },
+        example: {
+          contractId: 'd7b3c8f0-0e5a-4f6d-9b12-1d3a4e5f6789',
+          stage: 'INITIAL',
+          method: 'PIX',
+        },
+      },
       PaymentAttempt: { type: 'object', properties: { id: { type: 'string', format: 'uuid' }, attemptNumber: { type: 'integer' }, method: { type: 'string', enum: ['PIX', 'CARD'] }, status: { type: 'string', enum: ['PENDING', 'PROCESSING', 'PAID', 'FAILED', 'CANCELLED', 'EXPIRED'] }, environment: { type: 'string', example: 'staging' }, simulated: { type: 'boolean', example: true }, createdAt: { type: 'string', format: 'date-time' }, completedAt: { type: 'string', format: 'date-time', nullable: true } } },
       Payment: { type: 'object', properties: { id: { type: 'string', format: 'uuid' }, contractId: { type: 'string', format: 'uuid' }, stage: { type: 'string', enum: ['INITIAL', 'FINAL'] }, amountCents: { type: 'integer', example: 12500 }, status: { type: 'string', enum: ['PENDING', 'PROCESSING', 'PAID', 'FAILED', 'CANCELLED', 'EXPIRED'] }, dueAt: { type: 'string', format: 'date-time' }, paidAt: { type: 'string', format: 'date-time', nullable: true }, attempts: { type: 'array', items: { $ref: '#/components/schemas/PaymentAttempt' } } } },
       Error: { type: 'object', properties: { statusCode: { type: 'integer' }, message: { oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] }, error: { type: 'string' } } },

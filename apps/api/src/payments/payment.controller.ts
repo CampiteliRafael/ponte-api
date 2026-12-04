@@ -24,6 +24,33 @@ export class PaymentController {
     private readonly queries: PaymentQueryService,
   ) {}
 
+  @Post('payments')
+  @HttpCode(HttpStatus.CREATED)
+  createPayment(
+    @Body() body: Record<string, unknown>,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    if (
+      !body ||
+      typeof body.contractId !== 'string' ||
+      typeof body.stage !== 'string' ||
+      typeof body.method !== 'string' ||
+      Object.keys(body).some(
+        (key) => !['contractId', 'stage', 'method'].includes(key),
+      )
+    ) {
+      throw new BadRequestException(
+        'contractId, stage, and method are required; amount and status are server-controlled.',
+      );
+    }
+    return this.payments.createAttempt(
+      request.user!.id,
+      body.contractId,
+      body.stage,
+      body.method,
+    );
+  }
+
   @Post('contracts/:contractId/payments/:stage/attempts')
   @HttpCode(HttpStatus.CREATED)
   createAttempt(

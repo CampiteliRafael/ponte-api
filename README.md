@@ -109,13 +109,14 @@ O JWT utiliza HS256, expiração configurável (padrão 15 minutos) e segredo de
 | GET | `/api/v1/health/database` | Verifica disponibilidade do PostgreSQL |
 | POST | `/api/v1/auth/login` | Autentica e emite JWT |
 | GET | `/api/v1/auth/me` | Identidade autenticada |
+| POST | `/api/v1/payments` | Cria tentativa para pagamento existente (contractId, stage, method) |
 | GET | `/api/v1/payments?page=1&limit=20` | Histórico paginado do cliente autenticado |
 | GET | `/api/v1/payments/:paymentId` | Detalhes e histórico de tentativas |
 | POST | `/api/v1/contracts/:contractId/payments/:stage/attempts` | Cria tentativa INITIAL ou FINAL |
 | POST | `/api/v1/payments/:paymentId/attempts/:attemptId/simulate-approval` | Simula aprovação no Staging |
 | POST | `/api/v1/payments/:paymentId/attempts/:attemptId/simulate-decline` | Simula recusa no Staging |
 
-As rotas de pagamentos exigem JWT e retornam somente pagamentos pertencentes ao cliente autenticado. A paginação aceita `page >= 1` e `limit` entre 1 e 100. A criação recebe somente `method` (`PIX` ou `CARD`); valor e estado financeiro são determinados pelo backend.
+A criação em `POST /payments` exige `contractId`, `stage` (`INITIAL` ou `FINAL`) e `method` (`PIX` ou `CARD`). O recurso de pagamento e seu valor precisam existir previamente pelo fluxo de contratação do Ponte; esta rota inicia uma tentativa, não cria uma contratação. As rotas de pagamentos exigem JWT e retornam somente pagamentos pertencentes ao cliente autenticado. A paginação aceita `page >= 1` e `limit` entre 1 e 100. A criação recebe somente `method` (`PIX` ou `CARD`); valor e estado financeiro são determinados pelo backend.
 
 ## Fluxo de pagamento
 
