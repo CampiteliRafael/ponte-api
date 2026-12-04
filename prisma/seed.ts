@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import argon2 from 'argon2';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '../src/generated/prisma/client.ts';
+import { PrismaClient, type Prisma } from '../src/generated/prisma/client.ts';
 import { PASSWORD_HASH_OPTIONS } from '../src/auth/password-hash-options.ts';
 import { normalizeEmailAddress } from '../src/users/email-address.ts';
 
@@ -62,7 +62,7 @@ function assertSafeDevelopmentDatabase(connectionString: string): void {
 }
 
 async function upsertDemoAccount(
-  transaction: PrismaClient,
+  transaction: Prisma.TransactionClient,
   account: DemoAccount & { emailNormalized: string },
   passwordHash: string,
 ): Promise<void> {
