@@ -210,10 +210,23 @@ const openApiDocument = {
       get: {
         tags: ['Health'],
         summary: 'API liveness',
-        responses: { '200': {
-          description: 'API is running',
-          content: { 'application/json': { schema: { type: 'object', properties: { service: { type: 'string', example: 'ponte-payments-api' }, status: { type: 'string', example: 'ok' } } }, example: { service: 'ponte-payments-api', status: 'ok' } } },
-        } },
+        responses: {
+          '200': {
+            description: 'API is running',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    service: { type: 'string', example: 'ponte-payments-api' },
+                    status: { type: 'string', example: 'ok' },
+                  },
+                },
+                example: { service: 'ponte-payments-api', status: 'ok' },
+              },
+            },
+          },
+        },
       },
     },
     '/health/database': {
@@ -223,7 +236,23 @@ const openApiDocument = {
         responses: {
           '200': {
             description: 'Database connection is healthy',
-            content: { 'application/json': { schema: { type: 'object', properties: { service: { type: 'string' }, status: { type: 'string', enum: ['ok'] }, database: { type: 'string', enum: ['ok'] } } }, example: { service: 'ponte-payments-api', status: 'ok', database: 'ok' } } },
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    service: { type: 'string' },
+                    status: { type: 'string', enum: ['ok'] },
+                    database: { type: 'string', enum: ['ok'] },
+                  },
+                },
+                example: {
+                  service: 'ponte-payments-api',
+                  status: 'ok',
+                  database: 'ok',
+                },
+              },
+            },
           },
           '503': errorResponse(503, 'Service Unavailable'),
         },
@@ -251,7 +280,13 @@ const openApiDocument = {
                   accessToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example.signature',
                   tokenType: 'Bearer',
                   expiresIn: 900,
-                  user: { id: '2b7c1f11-0c0f-4d84-a3a3-3fbb0c1b0a10', fullName: 'Cliente de demonstração', email: 'client@example.test', role: 'CLIENT', status: 'ACTIVE' },
+                  user: {
+                    id: '2b7c1f11-0c0f-4d84-a3a3-3fbb0c1b0a10',
+                    fullName: 'Cliente de demonstração',
+                    email: 'client@example.test',
+                    role: 'CLIENT',
+                    status: 'ACTIVE',
+                  },
                 },
               },
             },
@@ -271,7 +306,34 @@ const openApiDocument = {
         responses: {
           '200': {
             description: 'Authenticated identity',
-            content: { 'application/json': { schema: { type: 'object', properties: { user: { type: 'object', properties: { id: { type: 'string', format: 'uuid' }, fullName: { type: 'string' }, email: { type: 'string', format: 'email' }, role: { type: 'string', example: 'CLIENT' }, status: { type: 'string', example: 'ACTIVE' } } } } }, example: { user: { id: '2b7c1f11-0c0f-4d84-a3a3-3fbb0c1b0a10', fullName: 'Cliente de demonstração', email: 'client@example.test', role: 'CLIENT', status: 'ACTIVE' } } } },
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    user: {
+                      type: 'object',
+                      properties: {
+                        id: { type: 'string', format: 'uuid' },
+                        fullName: { type: 'string' },
+                        email: { type: 'string', format: 'email' },
+                        role: { type: 'string', example: 'CLIENT' },
+                        status: { type: 'string', example: 'ACTIVE' },
+                      },
+                    },
+                  },
+                },
+                example: {
+                  user: {
+                    id: '2b7c1f11-0c0f-4d84-a3a3-3fbb0c1b0a10',
+                    fullName: 'Cliente de demonstração',
+                    email: 'client@example.test',
+                    role: 'CLIENT',
+                    status: 'ACTIVE',
+                  },
+                },
+              },
+            },
           },
           '401': errorResponse(401, 'Unauthorized'),
           '403': errorResponse(403, 'Forbidden'),
@@ -287,18 +349,41 @@ const openApiDocument = {
           { in: 'query', name: 'page', schema: { type: 'integer', minimum: 1, default: 1 } },
           { in: 'query', name: 'limit', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
           { in: 'query', name: 'stage', schema: { type: 'string', enum: ['INITIAL', 'FINAL'] } },
-          { in: 'query', name: 'status', schema: { type: 'string', enum: ['PENDING', 'PROCESSING', 'PAID', 'FAILED', 'CANCELLED', 'EXPIRED'] } },
+          {
+            in: 'query',
+            name: 'status',
+            schema: {
+              type: 'string',
+              enum: ['PENDING', 'PROCESSING', 'PAID', 'FAILED', 'CANCELLED', 'EXPIRED'],
+            },
+          },
         ],
         responses: {
           '200': {
             description: 'Paginated and optionally filtered payment history',
-            content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentList' },
-              example: {
-                data: [{ id: '8a2c1f11-0c0f-4d84-a3a3-3fbb0c1b0a10', contractId: 'd7b3c8f0-0e5a-4f6d-9b12-1d3a4e5f6789', stage: 'INITIAL', amountCents: 10000, status: 'PENDING', dueAt: '2026-12-12T12:00:00.000Z', paidAt: null, createdAt: '2026-12-05T12:00:00.000Z', updatedAt: '2026-12-05T12:00:00.000Z', attempts: [] }],
-                pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
-                filters: {},
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/PaymentList' },
+                example: {
+                  data: [
+                    {
+                      id: '8a2c1f11-0c0f-4d84-a3a3-3fbb0c1b0a10',
+                      contractId: 'd7b3c8f0-0e5a-4f6d-9b12-1d3a4e5f6789',
+                      stage: 'INITIAL',
+                      amountCents: 10000,
+                      status: 'PENDING',
+                      dueAt: '2026-12-12T12:00:00.000Z',
+                      paidAt: null,
+                      createdAt: '2026-12-05T12:00:00.000Z',
+                      updatedAt: '2026-12-05T12:00:00.000Z',
+                      attempts: [],
+                    },
+                  ],
+                  pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
+                  filters: {},
+                },
               },
-            } } },
+            },
           },
           '400': errorResponse(400, 'Bad Request'),
           '401': errorResponse(401, 'Unauthorized'),
@@ -309,10 +394,15 @@ const openApiDocument = {
         tags: ['Payments'],
         security: bearer,
         summary: 'Create a payment attempt for a contract stage',
-        description: 'The amount and payment status are calculated and controlled by the API. The contract and payment stage must already exist and be eligible.',
+        description:
+          'The amount and payment status are calculated and controlled by the API. The contract and payment stage must already exist and be eligible.',
         requestBody: {
           required: true,
-          content: { 'application/json': { schema: { $ref: '#/components/schemas/CreatePaymentRequest' } } },
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/CreatePaymentRequest' },
+            },
+          },
         },
         responses: {
           '201': attemptCreatedResponse,
@@ -330,19 +420,34 @@ const openApiDocument = {
         tags: ['Payments'],
         security: bearer,
         summary: 'Get a payment and its attempt history',
-        parameters: [{ in: 'path', name: 'paymentId', required: true, schema: { type: 'string', format: 'uuid' } }],
+        parameters: [
+          {
+            in: 'path',
+            name: 'paymentId',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
         responses: {
           '200': {
             description: 'Payment details',
-            content: { 'application/json': { schema: { $ref: '#/components/schemas/Payment' },
-              example: {
-                id: '8a2c1f11-0c0f-4d84-a3a3-3fbb0c1b0a10',
-                contractId: 'd7b3c8f0-0e5a-4f6d-9b12-1d3a4e5f6789',
-                stage: 'INITIAL', amountCents: 10000, status: 'PENDING',
-                dueAt: '2026-12-12T12:00:00.000Z', paidAt: null,
-                createdAt: '2026-12-05T12:00:00.000Z', updatedAt: '2026-12-05T12:00:00.000Z', attempts: [],
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/Payment' },
+                example: {
+                  id: '8a2c1f11-0c0f-4d84-a3a3-3fbb0c1b0a10',
+                  contractId: 'd7b3c8f0-0e5a-4f6d-9b12-1d3a4e5f6789',
+                  stage: 'INITIAL',
+                  amountCents: 10000,
+                  status: 'PENDING',
+                  dueAt: '2026-12-12T12:00:00.000Z',
+                  paidAt: null,
+                  createdAt: '2026-12-05T12:00:00.000Z',
+                  updatedAt: '2026-12-05T12:00:00.000Z',
+                  attempts: [],
+                },
               },
-            } } },
+            },
           },
           '401': errorResponse(401, 'Unauthorized'),
           '403': errorResponse(403, 'Forbidden'),
@@ -356,12 +461,27 @@ const openApiDocument = {
         security: bearer,
         summary: 'Create a payment attempt through Juntos Se Faz Staging',
         parameters: [
-          { in: 'path', name: 'contractId', required: true, schema: { type: 'string', format: 'uuid' } },
-          { in: 'path', name: 'stage', required: true, schema: { type: 'string', enum: ['INITIAL', 'FINAL'] } },
+          {
+            in: 'path',
+            name: 'contractId',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+          {
+            in: 'path',
+            name: 'stage',
+            required: true,
+            schema: { type: 'string', enum: ['INITIAL', 'FINAL'] },
+          },
         ],
         requestBody: {
           required: true,
-          content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentAttemptRequest' }, example: { method: 'PIX' } } },
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/PaymentAttemptRequest' },
+              example: { method: 'PIX' },
+            },
+          },
         },
         responses: {
           '201': attemptCreatedResponse,
@@ -380,8 +500,18 @@ const openApiDocument = {
         security: bearer,
         summary: 'Simulate approval in Staging',
         parameters: [
-          { in: 'path', name: 'paymentId', required: true, schema: { type: 'string', format: 'uuid' } },
-          { in: 'path', name: 'attemptId', required: true, schema: { type: 'string', format: 'uuid' } },
+          {
+            in: 'path',
+            name: 'paymentId',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+          {
+            in: 'path',
+            name: 'attemptId',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
         ],
         responses: {
           '200': actionResponse,
@@ -400,8 +530,18 @@ const openApiDocument = {
         security: bearer,
         summary: 'Simulate decline in Staging',
         parameters: [
-          { in: 'path', name: 'paymentId', required: true, schema: { type: 'string', format: 'uuid' } },
-          { in: 'path', name: 'attemptId', required: true, schema: { type: 'string', format: 'uuid' } },
+          {
+            in: 'path',
+            name: 'paymentId',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+          {
+            in: 'path',
+            name: 'attemptId',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
         ],
         responses: {
           '200': actionResponse,
@@ -415,7 +555,7 @@ const openApiDocument = {
       },
     },
   },
-};
+}
 
 @Controller()
 export class OpenApiController {
