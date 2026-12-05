@@ -228,7 +228,25 @@ npm run check
 
 Os testes de integração devem usar exclusivamente `DATABASE_URL_TEST`, apontando para um PostgreSQL local e isolado cujo nome termine em `_test` (por exemplo, `ponte_api_test`). O teste falha se a variável estiver ausente, apontar para host remoto ou identificar o mesmo banco de `DATABASE_URL`.
 
-`src/payments/payment.persistence.integration.spec.ts` prepara usuários, solicitação, proposta aceita, contrato e pagamentos temporários no banco de testes. O gateway é substituído por respostas simuladas determinísticas: a suíte valida persistência, aprovação, recusa, retentativa, ownership, prazos, tentativas concorrentes e falhas de integração sem fazer chamadas externas. Os registros criados pela suíte são removidos ao final de cada teste.
+`src/payments/payment.persistence.integration.spec.ts` prepara usuários, solicitação, proposta aceita, contrato e pagamentos temporários no banco de testes. Essa suíte de integração do serviço usa respostas simuladas determinísticas e não faz chamadas externas.
+
+Para validar os endpoints HTTP com chamadas reais ao Juntos Se Faz Staging, existe uma suíte separada em `src/payments/payment-staging.e2e.spec.ts`. Ela sobe a aplicação NestJS, usa JWT, prepara fixtures apenas em `DATABASE_URL_TEST` e chama o gateway real para criar uma tentativa, solicitar recusa, criar uma retentativa e solicitar aprovação. Também verifica listagem, consulta individual e persistência no PostgreSQL. O teste é opt-in e nunca roda no `npm test` ou `npm run check` por padrão.
+
+Configure no `.env` local `JUNTOS_SE_FAZ_API_TOKEN`, `DATABASE_URL` e `DATABASE_URL_TEST`; o banco de teste precisa existir, estar migrado, ser local e terminar em `_test`. No PowerShell, habilite explicitamente a suíte e execute:
+
+```powershell
+$env:RUN_JUNTOS_SE_FAZ_STAGING_E2E = "true"
+npm run test:payments:staging
+Remove-Item Env:RUN_JUNTOS_SE_FAZ_STAGING_E2E
+```
+
+No Bash:
+
+```bash
+RUN_JUNTOS_SE_FAZ_STAGING_E2E=true npm run test:payments:staging
+```
+
+**Atenção:** essa suíte cria transações simuladas no ambiente externo Staging. A limpeza remove somente os registros locais do banco `_test`; ela não apaga transações do gateway. Não execute repetidamente sem conferir o painel/ambiente Staging. Os testes não fazem reembolso nem usam dinheiro real.
 
 ## Segurança
 
