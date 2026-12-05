@@ -10,7 +10,7 @@ import {
 
 const envPath = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  '../../../../.env',
+  '../../.env',
 );
 loadEnv({ path: envPath });
 

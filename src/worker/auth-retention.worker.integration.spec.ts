@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { config as loadEnv } from 'dotenv';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AUTH_RETENTION_JOB_NAME,
@@ -8,6 +11,12 @@ import {
   createAuthRetentionWorker,
   registerAuthRetentionScheduler,
 } from './auth-retention.worker.js';
+
+const envPath = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../.env',
+);
+loadEnv({ path: envPath });
 
 const redisUrl = process.env.REDIS_URL;
 const describeRedis = redisUrl ? describe : describe.skip;
