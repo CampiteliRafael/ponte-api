@@ -51,6 +51,9 @@ Abra o arquivo `.env` e substitua os placeholders:
 | `SEED_PROVIDER_EMAIL` / `SEED_PROVIDER_PASSWORD` | Credenciais locais da conta PROVIDER de demonstração. Senha com 12+ caracteres. |
 | `SEED_DEMO_PAYMENT_ENABLED` | Mantenha `false`; altere para `true` somente para criar os dados sintéticos da demonstração manual. |
 | `JUNTOS_SE_FAZ_API_TOKEN` | Token privado do ambiente Staging fornecido pelo gateway. |
+| `AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION` / `AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64` | Versão e chave HMAC usadas para proteger identificadores de autenticação; mantenha os valores locais do `.env.example` apenas para desenvolvimento. |
+| `AUTH_IDENTIFIER_HMAC_PREVIOUS_VERSION` / `AUTH_IDENTIFIER_HMAC_PREVIOUS_KEY_BASE64` | Chave anterior opcional para rotação. |
+| `TRUSTED_PROXY_CIDRS` | CIDRs de proxies confiáveis; deixe vazio em desenvolvimento local sem proxy reverso. |
 
 Gere um JWT secret, por exemplo:
 
@@ -209,7 +212,7 @@ A aprovação da etapa INITIAL atualiza o contrato conforme a regra de domínio 
 
 ## Executar tudo com Docker Compose
 
-Como alternativa ao modo de desenvolvimento local, depois de configurar o `.env`:
+Como alternativa ao modo de desenvolvimento local, depois de configurar o `.env` (incluindo `POSTGRES_PASSWORD`, `JWT_SECRET`, `AUTH_IDENTIFIER_HMAC_ACTIVE_VERSION` e `AUTH_IDENTIFIER_HMAC_ACTIVE_KEY_BASE64`):
 
 ```bash
 docker compose up --build
@@ -270,18 +273,35 @@ Não declaramos webhooks, reembolsos reais ou processamento de pagamentos em pro
 
 ## Testes automatizados e qualidade
 
-Instale dependências e configure os bancos conforme a seção inicial. Os testes de integração exigem `DATABASE_URL_TEST` apontando para o banco local `ponte_api_test`, com migrations aplicadas. A suíte falha se o banco de teste estiver ausente ou inseguro.
+Os testes automatizados devem ser executados depois de instalar as dependências, gerar o Prisma Client e aplicar as migrations nos dois bancos, conforme a seção inicial. **Nunca configure `DATABASE_URL_TEST` para apontar ao banco de desenvolvimento ou a um banco com dados importantes.** Os testes de integração verificam que o banco de testes é local, tem nome terminado em `_test` e é diferente do banco principal; a suíte falha quando a configuração está ausente ou insegura.
 
-Comandos:
+Execute os comandos separadamente para identificar a etapa que falhar:
 
 ```bash
-npm test
+npm run format:check
+npm run lint
 npm run typecheck
+npm test
 npm run build
+```
+
+Ou execute a sequência completa de qualidade:
+
+```bash
 npm run check
 ```
 
-A suíte `payment.persistence.integration.spec.ts` prepara fixtures temporárias no banco de testes e utiliza respostas determinísticas para validar a camada de persistência e regras do serviço. Ela não faz chamadas externas.
+Valide também o schema Prisma quando alterar modelos ou migrations:
+
+```bash
+npm run prisma:validate
+```
+
+A suíte `payment.persistence.integration.spec.ts` prepara fixtures temporárias no banco `ponte_api_test` e utiliza respostas determinísticas do gateway para validar persistência, tentativas e regras do serviço. Ela **não** realiza chamadas externas ao Juntos Se Faz. Os testes removem suas próprias fixtures ao terminar.
+
+### Teste opcional do worker com Redis
+
+O projeto mantém um worker de retenção de autenticação baseado em BullMQ/Redis, mas o Redis não faz parte do fluxo de pagamentos e não é iniciado pelo `compose.yaml`. O teste `auth-retention.worker.integration.spec.ts` é executado somente quando `REDIS_URL` está configurada e o Redis está acessível; sem essa variável, o Vitest o marca como `skipped`. Portanto, um teste ignorado não deve ser contado como aprovado. Esse teste complementar não substitui nem bloqueia os testes de pagamento.
 
 ### Teste E2E com gateway Staging real
 
@@ -303,7 +323,7 @@ Linux/macOS:
 RUN_JUNTOS_SE_FAZ_STAGING_E2E=true npm run test:payments:staging
 ```
 
-A suíte exige `JUNTOS_SE_FAZ_API_TOKEN`, `DATABASE_URL` e `DATABASE_URL_TEST`. O banco de teste precisa ser local, terminar em `_test` e estar migrado. O teste remove apenas as fixtures locais; não apaga as transações criadas no gateway. Evite execuções repetidas sem necessidade.
+A suíte exige `RUN_JUNTOS_SE_FAZ_STAGING_E2E=true`, `JUNTOS_SE_FAZ_API_TOKEN`, `DATABASE_URL` e `DATABASE_URL_TEST`. O banco indicado por `DATABASE_URL_TEST` precisa ser local, terminar em `_test`, ser diferente do banco principal e estar migrado. A suíte cria suas próprias fixtures temporárias nesse banco isolado e sobe uma instância NestJS em uma porta local aleatória; não usa o contrato criado pelo seeder manual. O teste remove apenas as fixtures locais; não apaga as transações criadas no gateway. Evite execuções repetidas sem necessidade.
 
 ## Segurança
 
@@ -319,7 +339,7 @@ A suíte exige `JUNTOS_SE_FAZ_API_TOKEN`, `DATABASE_URL` e `DATABASE_URL_TEST`. 
 
 ## Uso de inteligência artificial
 
-ChatGPT foi utilizado como apoio à análise dos requisitos, planejamento da adaptação, implementação, revisão e documentação. O candidato deve compreender as decisões e o código entregue. A validação é feita por revisão do código, formatação, lint, TypeScript, testes automatizados, build e CI.
+ChatGPT foi utilizado como apoio à análise dos requisitos, planejamento da adaptação, implementação, revisão e documentação. Seu uso foi auxiliar: o código e as decisões técnicas devem ser compreendidos e explicados pelo candidato. As alterações foram revisadas e validadas por formatação, lint, verificação de tipos, testes automatizados, build e CI. Os testes E2E com o gateway real são executados separadamente e de forma opt-in, pois criam operações no ambiente Staging.
 
 ## Tecnologias e arquitetura
 
