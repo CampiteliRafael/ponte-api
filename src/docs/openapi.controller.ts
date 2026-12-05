@@ -405,6 +405,7 @@ const openApiDocument = {
         ],
         responses: {
           '200': actionResponse,
+          '400': errorResponse(400, 'Bad Request'),
           '401': errorResponse(401, 'Unauthorized'),
           '403': errorResponse(403, 'Forbidden'),
           '404': errorResponse(404, 'Not Found'),
