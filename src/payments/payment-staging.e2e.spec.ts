@@ -5,13 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NestFactory } from '@nestjs/core';
 import type { INestApplication } from '@nestjs/common';
-import {
-  afterAll,
-  beforeAll,
-  describe,
-  expect,
-  it,
-} from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app.module.js';
 import { JwtTokenService } from '../auth/jwt-token.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -44,8 +38,11 @@ function assertSafeTestConfiguration(): asserts testDatabaseUrl is string {
     );
   }
 
+  const sameHost =
+    development.hostname === test.hostname ||
+    (loopback.has(development.hostname) && loopback.has(test.hostname));
   const sameDatabase =
-    development.hostname === test.hostname &&
+    sameHost &&
     (development.port || '5432') === (test.port || '5432') &&
     development.pathname === test.pathname;
   if (sameDatabase) {
@@ -84,9 +81,10 @@ describe.skipIf(!enabled)('payments HTTP E2E — Juntos Se Faz Staging real', ()
     const body: unknown = await response.json().catch(() => null);
     return {
       status: response.status,
-      body: body && typeof body === 'object' && !Array.isArray(body)
-        ? (body as Record<string, unknown>)
-        : {},
+      body:
+        body && typeof body === 'object' && !Array.isArray(body)
+          ? (body as Record<string, unknown>)
+          : {},
     };
   }
 
