@@ -1,223 +1,278 @@
 # Ponte Payments API
 
-API REST independente para criação e consulta de pagamentos, preparada para o desafio técnico de Desenvolvedor Back-end Júnior.
+API REST independente para criação e consulta de pagamentos, desenvolvida para o desafio técnico de Desenvolvedor Back-end Júnior.
 
-A solução utiliza **NestJS, TypeScript, PostgreSQL e Prisma**, com autenticação JWT e integração ao **Juntos Se Faz Gateway em Staging**. O repositório contém somente a API e os recursos necessários para executá-la, testá-la e avaliá-la. O frontend e o BFF do projeto original não fazem parte deste repositório.
+A aplicação utiliza **NestJS, TypeScript, PostgreSQL e Prisma**, autenticação JWT e integração real com o **Juntos Se Faz Gateway em Staging**. O consumidor acessa diretamente a API; não há dependência de frontend ou BFF.
 
-> O gateway está em Staging: as operações são simuladas e não movimentam dinheiro real.
+> **Importante:** todas as operações com o gateway são realizadas em Staging e são simuladas. Não movimentam dinheiro real. A criação de pagamentos e as ações de aprovação/recusa exigem um token válido do gateway configurado no backend.
 
-## Escopo
+## Comece aqui — executar localmente
 
-- Autenticação independente por JWT Bearer.
-- Criação de pagamentos e tentativas.
-- Integração com Juntos Se Faz Staging.
-- Consulta individual e histórico paginado/filtrado.
-- Persistência PostgreSQL com Prisma.
-- Validação de entrada, autorização por titularidade e tratamento de falhas.
-- OpenAPI JSON e Swagger UI.
-- Testes unitários e de integração da API.
-- Docker Compose para execução local.
+Siga esta seção na ordem. Os comandos são executados na raiz do repositório.
 
-Entidades de domínio como usuários, contratos, propostas e solicitações permanecem no schema e nas migrations quando são necessárias à integridade, titularidade, prazos e transições financeiras existentes. Os controllers de funcionalidades fora do escopo do desafio não são registrados como endpoints públicos desta API. As regras financeiras aprovadas foram preservadas.
+### Pré-requisitos
 
-## Tecnologias
+- Node.js **26.13.1** e npm **11+**.
+- Docker Desktop com Docker Compose v2 (ou PostgreSQL 17 instalado).
+- Credencial de acesso ao Juntos Se Faz Staging para testar operações de pagamento.
+- Git.
 
-- Node.js 26.13.1 e npm 11+
-- TypeScript 6
-- NestJS 12
-- PostgreSQL 17
-- Prisma 7 com adapter PostgreSQL
-- JWT HS256 e Argon2
-- Juntos Se Faz Gateway — Staging
-- Vitest
-- Docker Compose
+### 1. Baixar o projeto e instalar dependências
 
-## Arquitetura
-
-```text
-Cliente HTTP / Swagger UI
-          |
-          v
-NestJS REST API (/api/v1)
-  |-- Auth: login e JWT
-  |-- Payments: criação e consultas
-  |-- Payment Gateway: Juntos Se Faz Staging
-  |-- Health checks
-  |-- Prisma
-          |
-          v
-      PostgreSQL
+```bash
+git clone https://github.com/CampiteliRafael/ponte-api.git
+cd ponte-api
+npm install
 ```
 
-O consumidor acessa diretamente o NestJS e envia `Authorization: Bearer <token>`. Não há dependência de Next.js, sessão/cookie de navegador, CSRF ou segredo compartilhado com BFF.
+### 2. Criar o arquivo de ambiente
 
-## Isolamento do banco de dados
+Linux/macOS:
 
-O ambiente local do `ponte-api` é independente do `ponte-servicos`:
+```bash
+cp .env.example .env
+```
 
-- Banco padrão: `ponte_api`.
-- Usuário padrão: `ponte_api`.
-- Porta local padrão: `5434`.
-- Volume Docker exclusivo: `ponte_api_postgres_data`.
-- Banco de testes: `ponte_api_test`.
+Windows PowerShell:
 
-Não configure o `DATABASE_URL` para apontar ao banco do app original. Não reutilize o volume Docker do `ponte-servicos`. Mesmo que o PostgreSQL seja compartilhado como serviço instalado na máquina, use banco e usuário próprios para esta API.
+```powershell
+Copy-Item .env.example .env
+```
 
-## Pré-requisitos
+Abra o arquivo `.env` e substitua os placeholders:
 
-- Node.js 26.13.1
-- npm 11 ou superior
-- Docker e Docker Compose, ou PostgreSQL 17 instalado
-- Token de acesso do Juntos Se Faz Staging
+| Variável | O que configurar |
+|---|---|
+| `POSTGRES_PASSWORD` | Senha local do PostgreSQL. Use a mesma senha na `DATABASE_URL`. |
+| `DATABASE_URL` | Conexão com o banco local `ponte_api`. |
+| `DATABASE_URL_TEST` | Conexão com o banco local separado `ponte_api_test`. |
+| `JWT_SECRET` | Segredo aleatório com pelo menos 32 bytes. |
+| `SEED_CLIENT_EMAIL` / `SEED_CLIENT_PASSWORD` | Credenciais locais da conta CLIENT de demonstração. Senha com 12+ caracteres. |
+| `SEED_PROVIDER_EMAIL` / `SEED_PROVIDER_PASSWORD` | Credenciais locais da conta PROVIDER de demonstração. Senha com 12+ caracteres. |
+| `SEED_DEMO_PAYMENT_ENABLED` | Mantenha `false`; altere para `true` somente para criar os dados sintéticos da demonstração manual. |
+| `JUNTOS_SE_FAZ_API_TOKEN` | Token privado do ambiente Staging fornecido pelo gateway. |
 
-## Configuração local
+Gere um JWT secret, por exemplo:
 
-1. Instale as dependências na raiz:
+```bash
+openssl rand -base64 48
+```
+
+Não compartilhe nem versione o arquivo `.env`. Nunca coloque o token do gateway em requisições feitas pelo navegador/Swagger: ele é utilizado exclusivamente pelo backend.
+
+### 3. Subir o PostgreSQL
+
+Com Docker:
+
+```bash
+docker compose up -d postgres
+```
+
+O PostgreSQL fica disponível somente em `127.0.0.1:5434`, com banco e volume exclusivos deste projeto.
+
+Crie também o banco separado usado pelos testes automatizados:
+
+```bash
+docker compose exec -T postgres psql -U ponte_api -d ponte_api -c "CREATE DATABASE ponte_api_test OWNER ponte_api;"
+```
+
+Se o banco já existir, o PostgreSQL informará o conflito; nesse caso, não é necessário criá-lo novamente.
+
+### 4. Gerar o Prisma Client e aplicar as migrations
+
+```bash
+npm run prisma:generate
+npm run prisma:migrate:deploy
+```
+
+Aplique as migrations também ao banco de testes.
+
+Linux/macOS:
+
+```bash
+DATABASE_URL="postgresql://ponte_api:SUA_SENHA@localhost:5434/ponte_api_test?schema=public" npm run prisma:migrate:deploy
+```
+
+Windows PowerShell:
+
+```powershell
+$env:DATABASE_URL = "postgresql://ponte_api:SUA_SENHA@localhost:5434/ponte_api_test?schema=public"
+npm run prisma:migrate:deploy
+$env:DATABASE_URL = "postgresql://ponte_api:SUA_SENHA@localhost:5434/ponte_api?schema=public"
+```
+
+Substitua `SUA_SENHA` pela mesma senha configurada no `.env`. O banco de testes deve ser local, isolado e terminar em `_test`. Nunca aponte testes para um banco com dados importantes.
+
+### 5. Criar os usuários de demonstração
+
+Confirme no `.env` as quatro variáveis `SEED_CLIENT_*` e `SEED_PROVIDER_*`, depois execute:
+
+```bash
+npm run prisma:seed
+```
+
+O comando cria/atualiza somente as contas fictícias e seus perfis. Ele exige `NODE_ENV=development`, banco local permitido e e-mails distintos. Não cria contratos, pagamentos ou tentativas.
+
+### 6. Preparar um contrato e pagamento fictícios para testar pelo Swagger
+
+Para que uma pessoa que acabou de clonar o projeto consiga executar o fluxo manualmente, existe um segundo seeder, separado e explicitamente opt-in.
+
+1. No `.env`, altere `SEED_DEMO_PAYMENT_ENABLED=false` para `SEED_DEMO_PAYMENT_ENABLED=true`.
+2. Execute:
 
    ```bash
-   npm install
+   npm run prisma:seed:demo-payment
    ```
 
-   Execute os comandos a partir da raiz do repositório.
+3. O terminal exibirá o e-mail do cliente e o ID do contrato criado. O pagamento inicial ficará disponível para a conta CLIENT configurada em `SEED_CLIENT_EMAIL`.
+4. Depois da execução, volte `SEED_DEMO_PAYMENT_ENABLED` para `false`.
 
-2. Crie o arquivo de ambiente:
+Esse comando **não chama o gateway**. Cria apenas dados sintéticos no banco local `ponte_api`: solicitação fictícia, proposta aceita, contrato em `AWAITING_INITIAL_PAYMENT` e pagamento inicial pendente de R$ 100,00. É idempotente e não sobrescreve estados financeiros existentes. Por segurança, recusa banco remoto, banco de testes e qualquer ambiente diferente de `NODE_ENV=development`.
 
-   ```bash
-   cp .env.example .env
-   ```
+### 7. Iniciar a API
 
-   No PowerShell:
+```bash
+npm run start:dev
+```
 
-   ```powershell
-   Copy-Item .env.example .env
-   ```
+A API estará disponível em:
 
-3. Configure as variáveis. Gere um segredo JWT com `openssl rand -base64 48`. Os valores de exemplo são apenas locais; nunca versione `.env` ou credenciais reais.
+- Base URL: [http://localhost:3001/api/v1](http://localhost:3001/api/v1)
+- Health check: [http://localhost:3001/api/v1/health/database](http://localhost:3001/api/v1/health/database)
+- **Swagger UI:** [http://localhost:3001/api/v1/docs](http://localhost:3001/api/v1/docs)
+- OpenAPI JSON: [http://localhost:3001/api/v1/openapi.json](http://localhost:3001/api/v1/openapi.json)
 
-4. Inicie o PostgreSQL exclusivo do projeto:
+Mantenha o terminal aberto enquanto testa a API. Para encerrar, pressione `Ctrl+C`.
 
-   ```bash
-   docker compose up -d postgres
-   ```
+## Teste manual completo pelo Swagger
 
-5. Gere o Prisma Client e aplique as migrations existentes:
+Com a API em execução, abra [Swagger UI](http://localhost:3001/api/v1/docs). O Swagger permite executar as chamadas HTTP diretamente.
 
-   ```bash
-   npm run prisma:generate
-   npm run prisma:migrate:deploy
-   ```
+### 1. Fazer login
 
-6. Inicie a API:
+Localize `POST /auth/login`, clique em **Try it out** e envie as credenciais definidas em `SEED_CLIENT_EMAIL` e `SEED_CLIENT_PASSWORD`:
 
-   ```bash
-   npm run start:dev
-   ```
+```json
+{
+  "email": "client@example.test",
+  "password": "SUA_SENHA_LOCAL"
+}
+```
 
-Base URL local: `http://localhost:3001/api/v1`.
+Copie o campo `accessToken` da resposta.
 
-Para criar uma migration durante desenvolvimento, utilize `npm run prisma:migrate:dev` e revise o SQL gerado antes de aplicá-lo em outros ambientes.
+### 2. Autorizar as rotas protegidas
 
-## Docker Compose
+Clique em **Authorize** no topo do Swagger e informe o JWT retornado pelo login. Se a janela solicitar apenas o valor do token, cole o `accessToken` sem adicionar `Bearer `; o Swagger configura o esquema HTTP Bearer.
 
-Com o `.env` configurado:
+### 3. Consultar os pagamentos disponíveis
+
+Execute `GET /payments`. O pagamento inicial sintético criado pelo seeder deve aparecer com:
+
+- `stage: INITIAL`
+- `status: PENDING`
+- `amountCents: 10000`
+
+Anote o `id` do pagamento. Se a lista estiver vazia, confirme que executou o seeder de demonstração com a conta CLIENT correta.
+
+### 4. Criar uma tentativa real no gateway Staging
+
+Confirme que `JUNTOS_SE_FAZ_API_TOKEN` está preenchido no `.env` e reinicie a API após alterar variáveis de ambiente.
+
+Execute `POST /payments` com o contrato informado pelo seeder:
+
+```json
+{
+  "contractId": "COLE_AQUI_O_CONTRACT_ID_EXIBIDO_PELO_SEEDER",
+  "stage": "INITIAL",
+  "method": "PIX"
+}
+```
+
+A resposta contém o ID da tentativa (`id`). A chamada é encaminhada ao gateway real de Staging e a tentativa é persistida no PostgreSQL. Não envie valor ou status: esses campos são controlados pelo backend.
+
+### 5. Consultar pagamento e tentativa
+
+Execute novamente `GET /payments` ou `GET /payments/{paymentId}`. Use o ID do pagamento anotado na etapa 3 e identifique o ID da tentativa retornado na etapa 4.
+
+### 6. Simular aprovação ou recusa no Staging
+
+Para aprovar, execute `POST /payments/{paymentId}/attempts/{attemptId}/simulate-approval`.
+
+Para recusar, execute `POST /payments/{paymentId}/attempts/{attemptId}/simulate-decline`.
+
+Essas rotas solicitam a ação ao gateway Staging; não alteram o estado financeiro por decisão arbitrária do cliente. Se a tentativa for recusada, uma nova tentativa pode ser criada em `POST /contracts/{contractId}/payments/{stage}/attempts`, com `{"method":"PIX"}`.
+
+A aprovação da etapa INITIAL atualiza o contrato conforme a regra de domínio existente. Para preservar a demonstração, execute apenas uma das ações para a tentativa pendente. As operações externas ficam registradas no ambiente Staging e não são removidas quando dados locais forem recriados.
+
+> Se não houver token Staging, ainda é possível iniciar a API, autenticar, consultar os dados locais e explorar os contratos no Swagger. A criação de tentativas e as ações de aprovação/recusa dependem da credencial externa válida.
+
+## Executar tudo com Docker Compose
+
+Como alternativa ao modo de desenvolvimento local, depois de configurar o `.env`:
 
 ```bash
 docker compose up --build
 ```
 
-O Compose sobe PostgreSQL, aplica migrations e inicia a API. Para encerrar:
+O Compose sobe o PostgreSQL, aplica as migrations e inicia a API. A API fica em [http://localhost:3001](http://localhost:3001) e o Swagger em [http://localhost:3001/api/v1/docs](http://localhost:3001/api/v1/docs).
+
+Para encerrar sem apagar dados:
 
 ```bash
 docker compose down
 ```
 
-Para apagar os dados exclusivos deste projeto (operação destrutiva):
+Para apagar o volume do PostgreSQL deste projeto (operação destrutiva):
 
 ```bash
 docker compose down -v
 ```
 
-O volume nomeado é `ponte_api_postgres_data`; não execute comandos de remoção de volumes do Docker sem conferir o nome.
+O Compose não executa seeders automaticamente. Para criar usuários e dados de demonstração, execute os comandos de seed no ambiente local Node.js com o banco do Compose em execução.
 
-## Swagger / OpenAPI
+## Escopo e endpoints
 
-Com a API em execução:
-
-- Swagger UI: [http://localhost:3001/api/v1/docs](http://localhost:3001/api/v1/docs)
-- OpenAPI JSON: [http://localhost:3001/api/v1/openapi.json](http://localhost:3001/api/v1/openapi.json)
-
-Na interface Swagger, utilize **Authorize** para informar o JWT e testar as rotas protegidas. A UI carrega `swagger-ui-dist` via CDN; a especificação JSON é servida pela própria API.
-
-## Autenticação e dados necessários
-
-`POST /api/v1/auth/login` autentica contas já cadastradas e emite um JWT. O fluxo de pagamentos exige usuário ativo com papel `CLIENT` e contrato elegível pertencente a esse cliente.
-
-Não há cadastro público de clientes nem criação de contratos nesta API: esses recursos estão fora do escopo do desafio. O seeder de desenvolvimento prepara somente as contas e perfis fictícios de CLIENT e PROVIDER; ele não cria contratos, pagamentos ou tentativas e não altera regras financeiras.
-
-### Criar contas locais de demonstração
-
-1. Copie `.env.example` para `.env` e configure `SEED_CLIENT_EMAIL`, `SEED_CLIENT_PASSWORD`, `SEED_PROVIDER_EMAIL` e `SEED_PROVIDER_PASSWORD`. Use senhas locais fortes, diferentes entre si e com pelo menos 12 caracteres.
-2. Aplique as migrations e gere o Prisma Client:
-   
-   ```bash
-   npm run prisma:generate
-   npm run prisma:migrate:deploy
-   ```
-
-3. Execute explicitamente o seeder:
-
-   ```bash
-   npm run prisma:seed
-   ```
-
-O comando cria ou atualiza duas contas fictícias, com os perfis correspondentes. As senhas são armazenadas com Argon2id usando os parâmetros adotados pela aplicação. A execução é idempotente: não duplica os registros. Se um e-mail configurado já pertencer a uma conta de outro papel, o seeder interrompe a execução em vez de alterar o papel.
-
-Por segurança, o seeder só executa com `NODE_ENV=development`, host PostgreSQL local (`localhost`, `127.0.0.1` ou `::1`) e banco `ponte_api` ou `ponte_api_test`. Ele nunca é executado automaticamente pelas migrations. Não configure essas variáveis em staging ou produção.
-
-As credenciais ficam somente no arquivo `.env`, que não deve ser versionado. Os valores de `.env.example` são placeholders e precisam ser substituídos.
-
-Para testar manualmente os endpoints de pagamento pelo Swagger, ainda será necessário preparar previamente um contrato elegível e seus registros de pagamento. Os testes automatizados de integração criam esse cenário temporário em `DATABASE_URL_TEST`, respeitando os relacionamentos e estados existentes; os dados são removidos ao final e não fazem parte do seeder de demonstração.
-
-## Endpoints
-
-Prefixo global: `/api/v1`.
+A API expõe somente os recursos de autenticação, health check e pagamentos. Não há cadastro público de usuários, criação de solicitações ou contratos.
 
 | Método | Rota | Autenticação | Finalidade |
 |---|---|---|---|
 | GET | `/` | Não | Liveness |
 | GET | `/health/database` | Não | Health check PostgreSQL |
-| POST | `/auth/login` | Não | Login e emissão JWT |
+| POST | `/auth/login` | Não | Login e emissão de JWT |
 | GET | `/auth/me` | JWT | Identidade autenticada |
-| POST | `/payments` | JWT | Criar pagamento |
-| POST | `/contracts/:contractId/payments/:stage/attempts` | JWT | Criar tentativa INITIAL/FINAL |
+| POST | `/payments` | JWT | Criar tentativa para etapa existente |
+| POST | `/contracts/:contractId/payments/:stage/attempts` | JWT | Criar/repetir tentativa |
 | GET | `/payments` | JWT | Histórico paginado e filtrado |
 | GET | `/payments/:paymentId` | JWT | Consultar pagamento e tentativas |
-| POST | `/payments/:paymentId/attempts/:attemptId/simulate-approval` | JWT | Solicitar aprovação simulada |
-| POST | `/payments/:paymentId/attempts/:attemptId/simulate-decline` | JWT | Solicitar recusa simulada |
+| POST | `/payments/:paymentId/attempts/:attemptId/simulate-approval` | JWT | Solicitar aprovação simulada ao gateway |
+| POST | `/payments/:paymentId/attempts/:attemptId/simulate-decline` | JWT | Solicitar recusa simulada ao gateway |
 
-## Fluxo de pagamento
+### Regras importantes do fluxo
 
-1. Cliente autenticado solicita uma tentativa para um contrato e etapa elegíveis.
-2. Backend valida conta, titularidade, estado do contrato, prazo, etapa e tentativa ativa.
-3. Backend calcula o valor conforme as regras existentes, registra a tentativa e chama o gateway.
-4. Resposta validada do Staging é persistida no PostgreSQL.
-5. Aprovação/recusa simulada é solicitada ao gateway; o cliente não define diretamente o estado financeiro.
-6. Pagamentos e tentativas podem ser consultados pelo titular.
+- O cliente autenticado precisa ser o titular do contrato.
+- O contrato precisa estar no estado correspondente à etapa de pagamento.
+- A etapa INITIAL e a etapa FINAL respeitam os prazos e as transições existentes.
+- O backend calcula o valor em centavos; o cliente não pode enviar valor ou status.
+- Uma tentativa pendente precisa ser concluída antes de uma nova tentativa.
+- Somente o gateway Staging confirma aprovação ou recusa.
+- Prestadores não podem consultar ou gerenciar pagamentos dos clientes.
 
-A divisão em duas etapas, os cálculos em centavos, os prazos e as transições originais foram preservados.
+## Integração Juntos Se Faz
 
-## Gateway Juntos Se Faz
-
-- Ambiente: Staging.
+- Ambiente utilizado: **Staging**.
 - Base URL: `https://www.juntosefaz.com.br/gateway/api/v1`.
-- Autenticação externa: Bearer token mantido somente no backend.
-- Timeout: 15 segundos.
-- Respostas verificadas quanto a status, ambiente, indicador de simulação e dados da transação.
-- Credencial configurada em `JUNTOS_SE_FAZ_API_TOKEN`.
+- Autenticação externa por Bearer token, armazenado somente no backend em `JUNTOS_SE_FAZ_API_TOKEN`.
+- Timeout de 15 segundos e validação da resposta recebida.
+- As transações são simuladas e não movimentam dinheiro real.
 
-Não há cobrança real, webhooks ou reembolsos reais declarados como entregues.
+Não declaramos webhooks, reembolsos reais ou processamento de pagamentos em produção como funcionalidades entregues.
 
-## Testes e qualidade
+## Testes automatizados e qualidade
+
+Instale dependências e configure os bancos conforme a seção inicial. Os testes de integração exigem `DATABASE_URL_TEST` apontando para o banco local `ponte_api_test`, com migrations aplicadas. A suíte falha se o banco de teste estiver ausente ou inseguro.
+
+Comandos:
 
 ```bash
 npm test
@@ -226,13 +281,15 @@ npm run build
 npm run check
 ```
 
-Os testes de integração devem usar exclusivamente `DATABASE_URL_TEST`, apontando para um PostgreSQL local e isolado cujo nome termine em `_test` (por exemplo, `ponte_api_test`). O teste falha se a variável estiver ausente, apontar para host remoto ou identificar o mesmo banco de `DATABASE_URL`.
+A suíte `payment.persistence.integration.spec.ts` prepara fixtures temporárias no banco de testes e utiliza respostas determinísticas para validar a camada de persistência e regras do serviço. Ela não faz chamadas externas.
 
-`src/payments/payment.persistence.integration.spec.ts` prepara usuários, solicitação, proposta aceita, contrato e pagamentos temporários no banco de testes. Essa suíte de integração do serviço usa respostas simuladas determinísticas e não faz chamadas externas.
+### Teste E2E com gateway Staging real
 
-Para validar os endpoints HTTP com chamadas reais ao Juntos Se Faz Staging, existe uma suíte separada em `src/payments/payment-staging.e2e.spec.ts`. Ela sobe a aplicação NestJS, usa JWT, prepara fixtures apenas em `DATABASE_URL_TEST` e chama o gateway real para criar uma tentativa, solicitar recusa, criar uma retentativa e solicitar aprovação. Também verifica listagem, consulta individual e persistência no PostgreSQL. O teste é opt-in e nunca roda no `npm test` ou `npm run check` por padrão.
+A suíte `src/payments/payment-staging.e2e.spec.ts` sobe o NestJS, chama os endpoints HTTP reais e conversa com o gateway Staging sem mock. Ela cobre autenticação, criação, consulta, recusa, retentativa, aprovação e persistência.
 
-Configure no `.env` local `JUNTOS_SE_FAZ_API_TOKEN`, `DATABASE_URL` e `DATABASE_URL_TEST`; o banco de teste precisa existir, estar migrado, ser local e terminar em `_test`. No PowerShell, habilite explicitamente a suíte e execute:
+É opt-in, não roda em `npm test` nem em `npm run check`, pois cria transações externas reais no ambiente de testes do gateway.
+
+PowerShell:
 
 ```powershell
 $env:RUN_JUNTOS_SE_FAZ_STAGING_E2E = "true"
@@ -240,53 +297,57 @@ npm run test:payments:staging
 Remove-Item Env:RUN_JUNTOS_SE_FAZ_STAGING_E2E
 ```
 
-No Bash:
+Linux/macOS:
 
 ```bash
 RUN_JUNTOS_SE_FAZ_STAGING_E2E=true npm run test:payments:staging
 ```
 
-**Atenção:** essa suíte cria transações simuladas no ambiente externo Staging. A limpeza remove somente os registros locais do banco `_test`; ela não apaga transações do gateway. Não execute repetidamente sem conferir o painel/ambiente Staging. Os testes não fazem reembolso nem usam dinheiro real.
+A suíte exige `JUNTOS_SE_FAZ_API_TOKEN`, `DATABASE_URL` e `DATABASE_URL_TEST`. O banco de teste precisa ser local, terminar em `_test` e estar migrado. O teste remove apenas as fixtures locais; não apaga as transações criadas no gateway. Evite execuções repetidas sem necessidade.
 
 ## Segurança
 
-- Segredos somente por variáveis de ambiente.
-- JWT HS256 com segredo mínimo de 32 bytes e expiração configurável.
-- Verificação de assinatura, expiração, usuário ativo e papel atual.
-- Hash de senha Argon2 e controles progressivos contra abuso no login.
-- Isolamento dos pagamentos pelo cliente autenticado.
-- Valor e estado financeiro nunca aceitos como autoridade do cliente.
+- Segredos e credenciais são configurados por ambiente e não versionados.
+- JWT HS256, expiração curta e validação de usuário ativo.
+- Senhas armazenadas com Argon2id.
+- Controles progressivos contra tentativas abusivas de login.
+- Autorização por titularidade do pagamento.
+- Valores e estados financeiros controlados pelo backend.
 - Timeout e validação das respostas do gateway.
-- Erros sem exposição de tokens, SQL ou stack traces.
-- Portas locais do Compose vinculadas a loopback por padrão.
+- Erros não expõem tokens, SQL ou stack traces.
+- Portas do Compose vinculadas ao loopback por padrão.
 
 ## Uso de inteligência artificial
 
-ChatGPT foi utilizado como apoio à análise de requisitos, planejamento da adaptação, implementação e documentação. O código e as decisões devem ser revisados e compreendidos pelo candidato. A validação inclui formatação, lint, TypeScript, testes automatizados, build e CI.
+ChatGPT foi utilizado como apoio à análise dos requisitos, planejamento da adaptação, implementação, revisão e documentação. O candidato deve compreender as decisões e o código entregue. A validação é feita por revisão do código, formatação, lint, TypeScript, testes automatizados, build e CI.
 
-## Estrutura do repositório
+## Tecnologias e arquitetura
+
+- Node.js 26.13.1, npm 11+, TypeScript 6 e NestJS 12.
+- PostgreSQL 17 e Prisma 7 com adapter PostgreSQL.
+- JWT HS256, Argon2id, Vitest e Docker Compose.
+- Integração HTTP com Juntos Se Faz Staging.
+
+A API segue separação por responsabilidades: controllers HTTP, serviços de aplicação/domínio, serviço de integração com gateway, camada Prisma e documentação OpenAPI. O repositório é independente do frontend e do BFF do projeto original.
+
+## Estrutura principal
 
 ```text
-prisma/       # Schema e histórico de migrations
+prisma/       # Schema, migrations e seeders locais
 src/
-  auth/       # Autenticação e emissão/validação JWT
+  auth/       # Autenticação e JWT
   payments/   # Pagamentos, gateway e consultas
   docs/       # OpenAPI JSON e Swagger UI
   health/     # Health checks
   prisma/     # Cliente e conexão PostgreSQL
-  main.ts
-  app.module.ts
-docs/
-  14-standalone-payments-api.md
-  adr/          # Decisão sobre o gateway Staging
 compose.yaml
 .env.example
+README.md
 ```
 
 ## Limitações conhecidas
 
-- Cliente ativo e contrato elegível precisam existir previamente no banco.
-- Não há frontend, cadastro público ou criação de contratos.
-- Integração exclusivamente com Staging simulado.
-- Swagger UI depende da CDN; OpenAPI JSON é local.
+- Cadastro público e criação de contratos não fazem parte desta API; o seeder opcional prepara os dados locais para demonstração.
+- A integração entregue é exclusivamente Staging/simulada.
+- Swagger UI carrega seus assets de uma CDN; o documento OpenAPI JSON é servido localmente.
 - Não há deploy público configurado.
