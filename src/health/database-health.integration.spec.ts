@@ -8,10 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { AppModule } from '../app.module.js';
 import 'reflect-metadata';
 
-const envPath = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  '../../.env',
-);
+const envPath = resolve(dirname(fileURLToPath(import.meta.url)), '../../.env');
 loadEnv({ path: envPath });
 
 const developmentDatabaseUrl = process.env.DATABASE_URL;

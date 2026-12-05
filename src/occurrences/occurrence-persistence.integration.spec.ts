@@ -4,10 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-const envPath = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  '../../.env',
-);
+const envPath = resolve(dirname(fileURLToPath(import.meta.url)), '../../.env');
 loadEnv({ path: envPath });
 
 const developmentDatabaseUrl = process.env.DATABASE_URL;

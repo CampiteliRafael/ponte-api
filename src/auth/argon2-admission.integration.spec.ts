@@ -8,10 +8,7 @@ import {
   Argon2AdmissionUnavailableError,
 } from './argon2-admission.service.js';
 
-const envPath = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  '../../.env',
-);
+const envPath = resolve(dirname(fileURLToPath(import.meta.url)), '../../.env');
 loadEnv({ path: envPath });
 
 const developmentDatabaseUrl = process.env.DATABASE_URL;

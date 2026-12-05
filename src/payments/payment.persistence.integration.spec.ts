@@ -3,7 +3,16 @@ import { randomUUID } from 'node:crypto';
 import { config as loadEnv } from 'dotenv';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NotificationService } from '../notifications/notification.service.js';
 import { PaymentService } from './payment.service.js';
@@ -50,9 +59,7 @@ function assertSafeTestDatabase(
   const developmentDatabase = new URL(developmentUrl);
   const testDatabase = new URL(testUrl);
   const loopbackHosts = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
-  const testDatabaseName = decodeURIComponent(
-    testDatabase.pathname.slice(1),
-  );
+  const testDatabaseName = decodeURIComponent(testDatabase.pathname.slice(1));
 
   if (!loopbackHosts.has(testDatabase.hostname)) {
     throw new Error(
@@ -66,16 +73,13 @@ function assertSafeTestDatabase(
     );
   }
 
-  const developmentIsLoopback = loopbackHosts.has(
-    developmentDatabase.hostname,
-  );
+  const developmentIsLoopback = loopbackHosts.has(developmentDatabase.hostname);
   const sameHost =
     developmentDatabase.hostname === testDatabase.hostname ||
     (developmentIsLoopback && loopbackHosts.has(testDatabase.hostname));
   const sameDatabase =
     sameHost &&
-    (developmentDatabase.port || '5432') ===
-      (testDatabase.port || '5432') &&
+    (developmentDatabase.port || '5432') === (testDatabase.port || '5432') &&
     developmentDatabase.pathname === testDatabase.pathname;
 
   if (sameDatabase) {
@@ -142,7 +146,8 @@ describe('payment persistence integration', () => {
       data: {
         clientId,
         title: 'Payment integration test request',
-        description: 'Synthetic request used only by automated integration tests.',
+        description:
+          'Synthetic request used only by automated integration tests.',
         category: 'TECHNOLOGY',
         mode: 'IN_PERSON',
         city: 'Campo Grande',
@@ -263,7 +268,9 @@ describe('payment persistence integration', () => {
     });
   });
 
-  async function createInitialPayment(dueAt = new Date(Date.now() + 86_400_000)) {
+  async function createInitialPayment(
+    dueAt = new Date(Date.now() + 86_400_000),
+  ) {
     if (!prisma || !contractId) {
       throw new Error('Payment integration setup did not run.');
     }
@@ -615,5 +622,4 @@ describe('payment persistence integration', () => {
       gatewayStatus: 'gateway_error',
     });
   });
-
 });

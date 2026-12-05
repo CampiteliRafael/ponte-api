@@ -30,16 +30,25 @@ function readDemoAccount(
   const password = requiredEnvironmentVariable(passwordVariable);
 
   if (password.length < 12 || password.length > 1_024) {
-    throw new Error(`${passwordVariable} must contain between 12 and 1024 characters.`);
+    throw new Error(
+      `${passwordVariable} must contain between 12 and 1024 characters.`,
+    );
   }
 
   const normalized = normalizeEmailAddress(email);
-  return { email: normalized.email, emailNormalized: normalized.emailNormalized, password, role };
+  return {
+    email: normalized.email,
+    emailNormalized: normalized.emailNormalized,
+    password,
+    role,
+  };
 }
 
 function assertSafeDevelopmentDatabase(connectionString: string): void {
   if (process.env.NODE_ENV !== 'development') {
-    throw new Error('The development seed can only run when NODE_ENV=development.');
+    throw new Error(
+      'The development seed can only run when NODE_ENV=development.',
+    );
   }
 
   let databaseUrl: URL;
@@ -50,14 +59,20 @@ function assertSafeDevelopmentDatabase(connectionString: string): void {
   }
 
   const host = databaseUrl.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  const databaseName = decodeURIComponent(databaseUrl.pathname.replace(/^\/+/, ''));
+  const databaseName = decodeURIComponent(
+    databaseUrl.pathname.replace(/^\/+/, ''),
+  );
 
   if (!['localhost', '127.0.0.1', '::1'].includes(host)) {
-    throw new Error('The development seed only accepts a local PostgreSQL host.');
+    throw new Error(
+      'The development seed only accepts a local PostgreSQL host.',
+    );
   }
 
   if (!['ponte_api', 'ponte_api_test'].includes(databaseName)) {
-    throw new Error('The development seed only accepts the isolated ponte_api or ponte_api_test database.');
+    throw new Error(
+      'The development seed only accepts the isolated ponte_api or ponte_api_test database.',
+    );
   }
 }
 
@@ -153,7 +168,9 @@ async function main(): Promise<void> {
   );
 
   if (clientAccount.emailNormalized === providerAccount.emailNormalized) {
-    throw new Error('Client and provider seed accounts must use different email addresses.');
+    throw new Error(
+      'Client and provider seed accounts must use different email addresses.',
+    );
   }
 
   const [clientPasswordHash, providerPasswordHash] = await Promise.all([
@@ -168,13 +185,19 @@ async function main(): Promise<void> {
   try {
     await prisma.$transaction(async (transaction) => {
       await upsertDemoAccount(transaction, clientAccount, clientPasswordHash);
-      await upsertDemoAccount(transaction, providerAccount, providerPasswordHash);
+      await upsertDemoAccount(
+        transaction,
+        providerAccount,
+        providerPasswordHash,
+      );
     });
 
     console.info('Development seed completed.');
     console.info(`CLIENT: ${clientAccount.email}`);
     console.info(`PROVIDER: ${providerAccount.email}`);
-    console.info('Both demo accounts are ACTIVE and have their matching profiles.');
+    console.info(
+      'Both demo accounts are ACTIVE and have their matching profiles.',
+    );
   } finally {
     await prisma.$disconnect();
   }

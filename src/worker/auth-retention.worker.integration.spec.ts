@@ -12,10 +12,7 @@ import {
   registerAuthRetentionScheduler,
 } from './auth-retention.worker.js';
 
-const envPath = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  '../../.env',
-);
+const envPath = resolve(dirname(fileURLToPath(import.meta.url)), '../../.env');
 loadEnv({ path: envPath });
 
 const redisUrl = process.env.REDIS_URL;
