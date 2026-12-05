@@ -25,6 +25,7 @@
     "worker:retention": "node dist/worker/main.js",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build",
     "prisma:seed": "prisma db seed --config prisma.config.ts",
+    "prisma:seed:demo-payment": "tsx prisma/seed-demo-payment.ts",
     "test:payments:staging": "vitest run src/payments/payment-staging.e2e.spec.ts"
   },
   "dependencies": {
