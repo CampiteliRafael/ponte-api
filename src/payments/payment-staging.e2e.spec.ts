@@ -56,13 +56,13 @@ function assertSafeTestConfiguration(): asserts testDatabaseUrl is string {
 describe.skipIf(!enabled)('payments HTTP E2E — Juntos Se Faz Staging real', () => {
   let app: INestApplication | undefined;
   let prisma: PrismaService | undefined;
-  let baseUrl: string;
-  let accessToken: string;
-  let clientId: string;
-  let providerId: string;
-  let requestId: string;
-  let proposalId: string;
-  let contractId: string;
+  let baseUrl = '';
+  let accessToken = '';
+  let clientId = '';
+  let providerId = '';
+  let requestId = '';
+  let proposalId = '';
+  let contractId = '';
 
   function database(): PrismaService {
     if (!prisma) throw new Error('E2E database was not initialized.');
@@ -287,7 +287,7 @@ describe.skipIf(!enabled)('payments HTTP E2E — Juntos Se Faz Staging real', ()
   });
 
   it('declines the first attempt in Staging and retries through the attempts endpoint', async () => {
-    const payment = await prisma.payment.findUniqueOrThrow({
+    const payment = await database().payment.findUniqueOrThrow({
       where: { contractId_stage: { contractId, stage: 'INITIAL' } },
     });
     const firstAttempt = await database().paymentAttempt.findFirstOrThrow({
@@ -345,7 +345,7 @@ describe.skipIf(!enabled)('payments HTTP E2E — Juntos Se Faz Staging real', ()
     });
 
     await expect(
-      prisma.payment.findUniqueOrThrow({ where: { id: payment.id } }),
+      database().payment.findUniqueOrThrow({ where: { id: payment.id } }),
     ).resolves.toMatchObject({ status: 'PAID' });
     await expect(
       database().contract.findUniqueOrThrow({ where: { id: contractId } }),
