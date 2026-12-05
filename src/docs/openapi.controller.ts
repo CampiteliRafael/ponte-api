@@ -247,6 +247,12 @@ const openApiDocument = {
             content: {
               'application/json': {
                 schema: { $ref: '#/components/schemas/LoginResponse' },
+                example: {
+                  accessToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example.signature',
+                  tokenType: 'Bearer',
+                  expiresIn: 900,
+                  user: { id: '2b7c1f11-0c0f-4d84-a3a3-3fbb0c1b0a10', fullName: 'Cliente de demonstração', email: 'client@example.test', role: 'CLIENT', status: 'ACTIVE' },
+                },
               },
             },
           },
@@ -286,7 +292,13 @@ const openApiDocument = {
         responses: {
           '200': {
             description: 'Paginated and optionally filtered payment history',
-            content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentList' } } },
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentList' },
+              example: {
+                data: [{ id: '8a2c1f11-0c0f-4d84-a3a3-3fbb0c1b0a10', contractId: 'd7b3c8f0-0e5a-4f6d-9b12-1d3a4e5f6789', stage: 'INITIAL', amountCents: 10000, status: 'PENDING', dueAt: '2026-12-12T12:00:00.000Z', paidAt: null, createdAt: '2026-12-05T12:00:00.000Z', updatedAt: '2026-12-05T12:00:00.000Z', attempts: [] }],
+                pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
+                filters: {},
+              },
+            } } },
           },
           '400': errorResponse(400, 'Bad Request'),
           '401': errorResponse(401, 'Unauthorized'),
@@ -322,7 +334,15 @@ const openApiDocument = {
         responses: {
           '200': {
             description: 'Payment details',
-            content: { 'application/json': { schema: { $ref: '#/components/schemas/Payment' } } },
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/Payment' },
+              example: {
+                id: '8a2c1f11-0c0f-4d84-a3a3-3fbb0c1b0a10',
+                contractId: 'd7b3c8f0-0e5a-4f6d-9b12-1d3a4e5f6789',
+                stage: 'INITIAL', amountCents: 10000, status: 'PENDING',
+                dueAt: '2026-12-12T12:00:00.000Z', paidAt: null,
+                createdAt: '2026-12-05T12:00:00.000Z', updatedAt: '2026-12-05T12:00:00.000Z', attempts: [],
+              },
+            } } },
           },
           '401': errorResponse(401, 'Unauthorized'),
           '403': errorResponse(403, 'Forbidden'),
@@ -344,7 +364,7 @@ const openApiDocument = {
           content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentAttemptRequest' }, example: { method: 'PIX' } } },
         },
         responses: {
-          '201': { description: 'Payment attempt created' },
+          '201': attemptCreatedResponse,
           '400': errorResponse(400, 'Bad Request'),
           '401': errorResponse(401, 'Unauthorized'),
           '403': errorResponse(403, 'Forbidden'),
@@ -365,6 +385,7 @@ const openApiDocument = {
         ],
         responses: {
           '200': actionResponse,
+          '400': errorResponse(400, 'Bad Request'),
           '401': errorResponse(401, 'Unauthorized'),
           '403': errorResponse(403, 'Forbidden'),
           '404': errorResponse(404, 'Not Found'),
@@ -384,6 +405,7 @@ const openApiDocument = {
         ],
         responses: {
           '200': actionResponse,
+          '400': errorResponse(400, 'Bad Request'),
           '401': errorResponse(401, 'Unauthorized'),
           '403': errorResponse(403, 'Forbidden'),
           '404': errorResponse(404, 'Not Found'),
