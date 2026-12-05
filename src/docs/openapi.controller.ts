@@ -210,7 +210,10 @@ const openApiDocument = {
       get: {
         tags: ['Health'],
         summary: 'API liveness',
-        responses: { '200': { description: 'API is running' } },
+        responses: { '200': {
+          description: 'API is running',
+          content: { 'application/json': { schema: { type: 'object', properties: { service: { type: 'string', example: 'ponte-payments-api' }, status: { type: 'string', example: 'ok' } } }, example: { service: 'ponte-payments-api', status: 'ok' } } },
+        } },
       },
     },
     '/health/database': {
@@ -218,7 +221,10 @@ const openApiDocument = {
         tags: ['Health'],
         summary: 'Database readiness',
         responses: {
-          '200': { description: 'Database connection is healthy' },
+          '200': {
+            description: 'Database connection is healthy',
+            content: { 'application/json': { schema: { type: 'object', properties: { service: { type: 'string' }, status: { type: 'string', enum: ['ok'] }, database: { type: 'string', enum: ['ok'] } } }, example: { service: 'ponte-payments-api', status: 'ok', database: 'ok' } } },
+          },
           '503': errorResponse(503, 'Service Unavailable'),
         },
       },
@@ -256,7 +262,14 @@ const openApiDocument = {
         tags: ['Authentication'],
         security: bearer,
         summary: 'Return authenticated user identity',
-        responses: { '200': { description: 'Authenticated identity' }, '401': errorResponse(401, 'Unauthorized') },
+        responses: {
+          '200': {
+            description: 'Authenticated identity',
+            content: { 'application/json': { schema: { type: 'object', properties: { user: { type: 'object', properties: { id: { type: 'string', format: 'uuid' }, fullName: { type: 'string' }, email: { type: 'string', format: 'email' }, role: { type: 'string', example: 'CLIENT' }, status: { type: 'string', example: 'ACTIVE' } } } } }, example: { user: { id: '2b7c1f11-0c0f-4d84-a3a3-3fbb0c1b0a10', fullName: 'Cliente de demonstração', email: 'client@example.test', role: 'CLIENT', status: 'ACTIVE' } } } },
+          },
+          '401': errorResponse(401, 'Unauthorized'),
+          '403': errorResponse(403, 'Forbidden'),
+        },
       },
     },
     '/payments': {
