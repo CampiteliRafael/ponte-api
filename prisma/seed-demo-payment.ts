@@ -26,8 +26,8 @@ function assertSafeDemoDatabase(connectionString: string): void {
     throw new Error('DATABASE_URL must be a valid PostgreSQL connection URL.');
   }
 
-  const host = url.hostname.replace(/^\\[|\\]$/g, '').toLowerCase();
-  const database = decodeURIComponent(url.pathname.replace(/^\\/+/, ''));
+  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  const database = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
   if (!['localhost', '127.0.0.1', '::1'].includes(host) || database !== 'ponte_api') {
     throw new Error('Demo payment seed accepts only the local ponte_api database (never ponte_api_test or remote databases).');
   }
