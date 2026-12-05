@@ -54,8 +54,8 @@ function assertSafeTestConfiguration(): asserts testDatabaseUrl is string {
 }
 
 describe.skipIf(!enabled)('payments HTTP E2E — Juntos Se Faz Staging real', () => {
-  let app: INestApplication;
-  let prisma: PrismaService;
+  let app: INestApplication | undefined;
+  let prisma: PrismaService | undefined;
   let baseUrl: string;
   let accessToken: string;
   let clientId: string;
@@ -64,10 +64,15 @@ describe.skipIf(!enabled)('payments HTTP E2E — Juntos Se Faz Staging real', ()
   let proposalId: string;
   let contractId: string;
 
+  function database(): PrismaService {
+    if (!prisma) throw new Error('E2E database was not initialized.');
+    return prisma;
+  }
+
   async function api(
     path: string,
     init: RequestInit = {},
-  ): Promise<{ status: number; body: any }> {
+  ): Promise<{ status: number; body: Record<string, unknown> }> {
     const response = await fetch(`${baseUrl}/api/v1${path}`, {
       ...init,
       headers: {
@@ -76,8 +81,13 @@ describe.skipIf(!enabled)('payments HTTP E2E — Juntos Se Faz Staging real', ()
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
     });
-    const body = await response.json().catch(() => null);
-    return { status: response.status, body };
+    const body: unknown = await response.json().catch(() => null);
+    return {
+      status: response.status,
+      body: body && typeof body === 'object' && !Array.isArray(body)
+        ? (body as Record<string, unknown>)
+        : {},
+    };
   }
 
   beforeAll(async () => {
@@ -232,8 +242,10 @@ describe.skipIf(!enabled)('payments HTTP E2E — Juntos Se Faz Staging real', ()
       simulated: true,
     });
 
-    const stored = await prisma.paymentAttempt.findUniqueOrThrow({
-      where: { id: result.body.id },
+    const attemptId = result.body.id;
+    expect(typeof attemptId).toBe('string');
+    const stored = await database().paymentAttempt.findUniqueOrThrow({
+      where: { id: attemptId as string },
     });
     expect(stored).toMatchObject({
       paymentId: expect.any(String),
@@ -261,7 +273,7 @@ describe.skipIf(!enabled)('payments HTTP E2E — Juntos Se Faz Staging real', ()
       ]),
     );
 
-    const payment = await prisma.payment.findUniqueOrThrow({
+    const payment = await database().payment.findUniqueOrThrow({
       where: { contractId_stage: { contractId, stage: 'INITIAL' } },
     });
     const detail = await api(`/payments/${payment.id}`);
@@ -278,7 +290,7 @@ describe.skipIf(!enabled)('payments HTTP E2E — Juntos Se Faz Staging real', ()
     const payment = await prisma.payment.findUniqueOrThrow({
       where: { contractId_stage: { contractId, stage: 'INITIAL' } },
     });
-    const firstAttempt = await prisma.paymentAttempt.findFirstOrThrow({
+    const firstAttempt = await database().paymentAttempt.findFirstOrThrow({
       where: { paymentId: payment.id, attemptNumber: 1 },
     });
 
@@ -305,8 +317,8 @@ describe.skipIf(!enabled)('payments HTTP E2E — Juntos Se Faz Staging real', ()
       simulated: true,
     });
 
-    const persisted = await prisma.paymentAttempt.findUniqueOrThrow({
-      where: { id: retry.body.id },
+    const persisted = await database().paymentAttempt.findUniqueOrThrow({
+      where: { id: retry.body.id as string },
     });
     expect(persisted.gatewayPaymentId).toEqual(expect.any(String));
     expect(persisted.gatewayStatus).toBe('pending');
@@ -336,7 +348,7 @@ describe.skipIf(!enabled)('payments HTTP E2E — Juntos Se Faz Staging real', ()
       prisma.payment.findUniqueOrThrow({ where: { id: payment.id } }),
     ).resolves.toMatchObject({ status: 'PAID' });
     await expect(
-      prisma.contract.findUniqueOrThrow({ where: { id: contractId } }),
+      database().contract.findUniqueOrThrow({ where: { id: contractId } }),
     ).resolves.toMatchObject({ status: 'IN_PROGRESS' });
   }, 45_000);
 
