@@ -291,6 +291,8 @@ Ou execute a sequência completa de qualidade:
 npm run check
 ```
 
+**Resultado esperado:** cada comando termina com código de saída `0`; no Vitest, os testes executados devem aparecer como `passed`, sem `failed`. Um teste `skipped` foi ignorado e não representa cobertura aprovada. A quantidade de testes pode variar conforme a configuração local, principalmente pela disponibilidade opcional do Redis. O CI também executa validação do Compose, build da imagem e smoke test HTTP do container.
+
 Valide também o schema Prisma quando alterar modelos ou migrations:
 
 ```bash
@@ -305,7 +307,7 @@ O projeto mantém um worker de retenção de autenticação baseado em BullMQ/Re
 
 ### Teste E2E com gateway Staging real
 
-A suíte `src/payments/payment-staging.e2e.spec.ts` sobe o NestJS, chama os endpoints HTTP reais e conversa com o gateway Staging sem mock. Ela cobre autenticação, criação, consulta, recusa, retentativa, aprovação e persistência.
+A suíte `src/payments/payment-staging.e2e.spec.ts` sobe o NestJS, chama os endpoints HTTP reais e conversa com o gateway Staging sem mock. Ela verifica a proteção das rotas sem JWT e, usando um JWT de teste emitido diretamente pelo serviço de tokens, cobre criação, consulta, recusa, retentativa, aprovação e persistência. Ela não é um teste do fluxo de login por senha (`POST /auth/login`); esse endpoint deve ser validado separadamente pelo roteiro manual do Swagger ou pelos testes próprios de autenticação.
 
 É opt-in, não roda em `npm test` nem em `npm run check`, pois cria transações externas reais no ambiente de testes do gateway.
 
